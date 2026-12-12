@@ -12,7 +12,7 @@ import { defaults, keepPreferences, keepRecords, records } from './preferences'
 import { Runtime } from './runtime'
 import { catalog, type Item } from './sim/catalog'
 import { emitters } from './sim/chaos'
-import { clamp, swatches } from './sim/kit'
+import { clamp, swatches, up, v } from './sim/kit'
 import type { FieldSave } from './sim/record'
 import { trials } from './sim/routes'
 import { Archive, download, exportSave, type Summary, validSave } from './storage'
@@ -21,6 +21,11 @@ import { alignMarkers } from './ui/places'
 import { alignLibrary, filterToys, paintBox, preview } from './ui/library'
 import { menu, type Screen } from './ui/menu'
 import { TIERS, type Tier } from './render/optics'
+import type { HostApp } from './net/hosting'
+import { Online } from './ui/online'
+import { COPY, GUEST_COMMANDS } from './ui/roster'
+
+export { GUEST_COMMANDS }
 
 const tick=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
 const host=element<HTMLElement>('#menu')
@@ -30,7 +35,7 @@ const designFile=element<HTMLInputElement>('#design-file')
 const toast=element<HTMLElement>('#note')
 const pad=element<HTMLElement>('#pad')
 
-export class Play {
+export class Play implements HostApp {
   readonly runtime:Runtime
   readonly hud=new Hud()
   readonly archive=new Archive()
@@ -38,6 +43,7 @@ export class Play {
   readonly courses=new CourseBook()
   arcade?:Cabinet
   readonly input:Input
+  readonly online:Online
   readonly best=records()
   chapter:MapId='bay'
   scene!:Location
@@ -68,6 +74,7 @@ export class Play {
   constructor(readonly canvas:HTMLCanvasElement){
     this.runtime=new Runtime(canvas)
     this.input=new Input(this,canvas)
+    this.online=new Online(this)
     this.runtime.attach=scene=>{
       scene.hand.notice=message=>this.note(message)
       scene.hand.used=kind=>{
@@ -89,6 +96,27 @@ export class Play {
     }
   }
 
+  get hosting(){return this.online.hosting}
+  get visiting(){return this.online.visiting}
+  // The local split-screen partner, never an online seat.
+  get couch(){
+    const g=this.scene.timeline.guest
+    return !!g&&!g.online
+  }
+  get behind(){return this.runtime.behind}
+  get name(){return this.runtime.prefs.name}
+  get look(){
+    const {avatar,outfit}=this.runtime.prefs
+    return {avatar,outfit}
+  }
+  // Photo, director, loading and the arcade stop the world for everyone.
+  get paused(){return this.screen==='photo'||this.screen==='loading'||this.screen==='arcade'||!!this.director}
+  get solo(){return !!this.scene.trials.current||this.scene.courses.active}
+  get slow(){return this.runtime.slow}
+  notify(text:string){this.online.toast(text)}
+  onChange(){this.online.changed()}
+  remember(){keepPreferences(this.runtime.prefs)}
+
   setup(){
     this.scene=this.runtime.get('bay')
     this.runtime.select(this.scene)
@@ -105,7 +133,7 @@ export class Play {
   playCabinet(){
     const id=this.cabinet
     if(!id)return false
-    if(this.scene.timeline.guest)this.note('Switch to solo to play at Orbita 84.')
+    if(this.couch)this.note('Switch to solo to play at Orbita 84.')
     else{
       this.arcade=new Cabinet(id,this.runtime.audio)
       this.open('arcade')
@@ -120,15 +148,31 @@ export class Play {
     const dt=this.clock?clamp((now-this.clock)/1000,0,.135):0
     this.clock=now
     requestAnimationFrame(this.frame)
-    if(document.hidden||this.screen==='loading'||this.director?.printing)return
-    const engine=this.runtime
+    if(document.hidden)return
+    const engine=this.runtime,host=this.hosting,guest=this.visiting
+    // Guests still need heads and pings while the host's world waits.
+    if(this.screen==='loading'||this.director?.printing){
+      host?.sync(now)
+      return
+    }
     this.input.update(dt)
     const play=this.screen==='game',photo=this.screen==='photo'
     engine.timing(dt,play)
-    if(play)engine.step(this.scene,dt)
+    if(guest){
+      guest.frame(now,dt)
+      if(this.scene===guest.scene&&guest.status.link==='live'){
+        this.hud.update(this,now)
+        this.online.plates()
+        return
+      }
+    }
+    this.online.frame()
+    // While hosting, menus keep the world running.
+    if(!guest&&!this.cover&&(play||!!host&&!this.paused))engine.step(this.scene,dt)
+    host?.sync(now)
     const mode=this.cover?'title':play?'play':photo?'photo':'pause'
     // Keep an idle pause screen cheap. The opening is a separate, live 3D shot.
-    const spacing=play||photo?0:this.screen==='home'?28:this.cover?95:240
+    const spacing=play||photo||host?0:this.screen==='home'?28:this.cover?95:240
     if(now-this.lastDraw>=spacing||this.redraw||this.trialOver){
       const seconds=this.lastDraw?Math.min(.24,(now-this.lastDraw)/1000):0
       this.lastDraw=now
@@ -139,6 +183,7 @@ export class Play {
       }else engine.draw(this.cover?engine.get('bay'):this.scene,mode,seconds)
       this.hud.update(this,now)
     }
+    if(host)this.online.plates()
     if(this.trialOver){
       this.trialOver=false
       const race=this.scene.courses.run
@@ -163,7 +208,7 @@ export class Play {
     if(this.screen==='inventory')alignLibrary()
     if(this.screen==='arcade')this.arcade?.mount()
   }
-  private show(to:Screen){
+  show(to:Screen){
     const from=this.screen
     if(from==='photo'){
       this.director?.dispose()
@@ -180,8 +225,10 @@ export class Play {
     pad.hidden=true
     if(to!=='game'){
       this.input.unlock()
-      if(from==='game'||from==='photo')this.scene.stopInput()
+      if(from==='game'||from==='photo')this.scene.stopInput(!this.online.on)
     }
+    if(to==='photo')this.visiting?.freeze(true)
+    else if(from==='photo')this.visiting?.freeze(false)
     if(to==='game'||to==='home'||to==='pause')this.stack=[]
     if(to==='home'){
       this.cover=true
@@ -278,6 +325,7 @@ export class Play {
     host.addEventListener('focusin',focus)
     host.addEventListener('input',event=>{
       const input=event.target as HTMLInputElement
+      if(this.online.field(input))return
       if(input.type==='search'){
         this.search=input.value
         filterToys(this)
@@ -297,6 +345,7 @@ export class Play {
         engine.apply(param==='adaptive')
         keepPreferences(engine.prefs)
       }else if(group==='world'){
+        if(this.visiting)return this.note(COPY.hostOnly)
         Object.assign(this.scene.bay.settings,{[param]:value})
         if(param==='night'){
           this.scene.bay.settings.cycle=false
@@ -343,7 +392,7 @@ export class Play {
     })
   }
 
-  private async travel(id:MapId,save?:FieldSave){
+  async travel(id:MapId,save?:FieldSave){
     if(!Object.hasOwn(maps,id)||this.screen==='loading')return
     const existing=this.runtime.worlds.has(id)
     if(!existing||save){
@@ -354,9 +403,13 @@ export class Play {
     try{
       this.scene=this.runtime.get(id)
       this.choice=id
-      if(save)this.paired=!!save.data.guest
-      this.scene.timeline.split(this.paired)
-      if(save){this.scene.reset(save.data);this.runtime.clear()}
+      if(save)this.paired=!this.online.on&&!!save.data.guest
+      if(!this.online.on)this.scene.timeline.split(this.paired)
+      if(save){
+        this.scene.reset(save.data)
+        this.runtime.clear()
+        this.hosting?.rekey('load')
+      }
       this.runtime.audio.ui('enter')
       this.show('game')
     }catch(error){
@@ -411,6 +464,7 @@ export class Play {
       this.courses.selected=entry
       next.stopInput()
       next.courses.race(course)
+      this.hosting?.rekey('course')
       if(record)next.fields.ghost.load(course,record,this.runtime.prefs.avatar)
       else next.fields.ghost.clear()
       next.motion.clear()
@@ -433,6 +487,7 @@ export class Play {
     this.choice=this.scene.id
     this.placeBeforeTest=undefined
     this.runtime.clear()
+    this.hosting?.rekey('course')
     if(showLibrary){
       this.runtime.select(this.scene)
       this.stack=['game']
@@ -456,6 +511,7 @@ export class Play {
       }
       this.scene=next
       this.scene.trials.start(index)
+      this.hosting?.rekey('trial')
       this.scene.tick()
       this.scene.motion.clear()
       this.runtime.clear()
@@ -474,6 +530,7 @@ export class Play {
     this.scene=this.runtime.get(this.placeBeforeTest??this.choice)
     this.choice=this.scene.id
     this.placeBeforeTest=undefined
+    this.hosting?.rekey('trial')
     this.show('game')
     this.note('Back in your sandbox')
   }
@@ -513,7 +570,7 @@ export class Play {
     const scene=this.scene
     if(scene.trials.current||this.cover||scene.timeline.active)return
     try{
-      const data=scene.timeline.save(scene.id)
+      const data=this.online.copySave()??scene.timeline.save(scene.id)
       const photo=this.runtime.thumbnail(scene)
       await this.archive.put(quick?'quick':'scene-'+data.time,name,photo,data)
       this.runtime.audio.ui('save')
@@ -524,7 +581,7 @@ export class Play {
       this.note('Could not save here. Export a .bay file instead.')
     }
   }
-  private load(save:FieldSave){
+  load(save:FieldSave){
     const running=this.runtime.worlds.get(save.map)?.started
     const start=()=>{void this.travel(save.map,save)}
     if(running)this.ask('Load this scene?','This replaces the current sandbox in '+maps[save.map]+'. Saved files stay intact.','Load scene',start)
@@ -592,6 +649,7 @@ export class Play {
       return
     }
     if(this.director&&cmd.startsWith('reel-'))return this.director.command(cmd.slice(5),value)
+    if(cmd.startsWith('net-'))return this.online.command(cmd,value)
     if(this.screen==='photo'&&!['review','fold','snap','back'].includes(cmd))return
     const session=scene.courses
     if(session.active&&this.screen==='game'&&!['back','pause','retry','cockpit','horn','flashlight','photo','snap','hud','add-gate','remove-gate','finish-course'].includes(cmd))return
@@ -604,6 +662,30 @@ export class Play {
       this.note(this.input.touch?'Get up first':this.paired?'Press N to get up':'Press K to get up')
       return
     }
+    if(this.online.on&&(cmd==='join'||cmd==='solo'||cmd==='couch'))return this.note(COPY.couch)
+    const guest=this.visiting
+    if(guest){
+      const role=GUEST_COMMANDS[cmd]
+      if(role==='host')return this.note(COPY.hostOnly)
+      if(role==='rewind')return this.note(COPY.rewindOnly)
+      if(role==='copy'){
+        const save=this.online.copySave()
+        if(cmd==='export'&&save)exportSave(save)
+        else void this.save('Quick save',true)
+        return
+      }
+      if(cmd==='stunt'||cmd==='horn'||cmd==='regroup'){
+        guest.order({verb:cmd})
+        if(cmd==='regroup')this.show('game')
+        return
+      }
+      if(cmd==='cockpit'&&p.fleet.current)return void guest.order({verb:'cockpit',on:!p.cockpit})
+      if(cmd==='flight'){
+        guest.fly()
+        this.note(p.flying?'Back on foot':'Free flight')
+        return
+      }
+    }
     switch(cmd){
       case 'back':this.back();break
       case 'accept':this.confirm.run();break
@@ -611,7 +693,22 @@ export class Play {
         if(this.cover)void this.travel(this.choice)
         else this.show('game')
         break
-      case 'home':this.show('home');break
+      case 'home':
+        if(this.online.on&&!this.online.ended){
+          const g=!!guest
+          this.ask(g?'Leave this session?':'End this session?',g?'Save a copy first to keep this world.':'Everyone else goes back to their title screen. Your world stays here.',g?'Leave':'End session',()=>{
+            if(g){
+              this.visiting?.leave()
+              this.online.close()
+            }else this.online.command('net-end','')
+            this.show('home')
+          })
+        }else{
+          if(guest)this.online.close()
+          this.show('home')
+        }
+        break
+      case 'online':this.online.open();break
       case 'pause':this.open('pause');break
       case 'join':case 'solo':
         this.paired=cmd==='join'
@@ -685,6 +782,7 @@ export class Play {
         this.ask('Reset '+scene.name+'?','Remove your changes to this map and restore all original objects.','Reset map',()=>{
           scene.reset()
           r.clear()
+          this.hosting?.rekey('reset')
           this.show('game')
         })
         break
@@ -759,7 +857,10 @@ export class Play {
         this.note(p.flying?'Free flight':'Back on foot')
         break
       case 'horn':
-        if(p.fleet.current)r.audio.horn(p.fleet.current.p.spec.item)
+        if(!p.fleet.current)break
+        // Guests hear the host's horn as a positional effect.
+        if(this.hosting)scene.bay.effect('horn',v(p.fleet.current.p.body.translation()),1,up,p.fleet.current.p)
+        else r.audio.horn(p.fleet.current.p.spec.item)
         break
       case 'cockpit':
         if(p.fleet.current)p.cockpit=!p.cockpit
@@ -811,6 +912,7 @@ export class Play {
         if(value==='auditor'||value==='foreman'){
           r.prefs.avatar=value
           keepPreferences(r.prefs)
+          this.online.looked()
           const buttons=host.querySelectorAll<HTMLButtonElement>('[data-cmd=avatar]')
           for(const b of buttons)b.classList.toggle('chosen',b.dataset.value===value)
         }
@@ -818,11 +920,12 @@ export class Play {
       case 'outfit':
         r.prefs.outfit=Number(value)
         keepPreferences(r.prefs)
+        this.online.looked()
         element('.colors',host).outerHTML=paintBox(this,true)
         break
       case 'mute':case 'defaults':case 'quality':
         if(cmd==='mute')r.prefs.muted=!r.prefs.muted
-        else if(cmd==='defaults')Object.assign(r.prefs,defaults)
+        else if(cmd==='defaults')Object.assign(r.prefs,defaults,{name:r.prefs.name})
         else if(TIERS.includes(value as Tier))r.prefs.quality=value as Tier
         r.apply(cmd!=='mute')
         keepPreferences(r.prefs)

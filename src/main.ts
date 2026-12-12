@@ -12,6 +12,8 @@ import './ui/courses.css'
 import './ui/arcade.css'
 import './ui/split.css'
 import './ui/director.css'
+import './ui/online.css'
+import { fromHash } from './net/code'
 
 const start=element<HTMLElement>('#start')
 const progress=element<HTMLProgressElement>('#progress')
@@ -53,6 +55,12 @@ async function boot(){
   if(import.meta.env.DEV)Object.assign(window,{yard:app})
   await stage(100,'Ready')
   start.hidden=true
+  // An invite link opens Join prefilled; connecting still waits for a click.
+  const code=fromHash(location.hash)
+  if(code){
+    history.replaceState(null,'',location.pathname+location.search)
+    app.online.open(code)
+  }
 }
 
 canvas.addEventListener('webglcontextlost',event=>{

@@ -8,6 +8,7 @@ import { controlAction } from './sim/circuit'
 import { device } from './sim/chaos'
 import { controlSeat } from './sim/driver'
 import { driveable } from './sim/catalog'
+import { COPY } from './ui/roster'
 
 const padButton=(action:string,image:string,label:string,cls='')=>
   `<button type="button" class="${cls}" data-place="${action}" data-touch="${action}" aria-label="${label}">${icon(image)}<small>${label}</small></button>`
@@ -163,7 +164,7 @@ export class Input {
       return
     }
     if(a.director?.printing)return
-    if(e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement&&['search','text'].includes(e.target.type))return
+    if(e.target instanceof HTMLSelectElement||e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLInputElement&&['search','text'].includes(e.target.type))return
     if(a.screen==='photo'&&e.target instanceof HTMLInputElement&&e.target.type==='range'&&e.code.startsWith('Arrow'))return
     if(a.screen==='photo'&&e.target instanceof HTMLButtonElement&&e.code==='Enter')return
     if(e.repeat){
@@ -192,7 +193,7 @@ export class Input {
       return
     }
     if(a.screen!=='game'&&a.screen!=='photo')return
-    if(a.screen==='game'&&a.scene.timeline.guest){
+    if(a.screen==='game'&&a.couch){
       if(this.partner.key(e.code,true)){e.preventDefault();return}
       if(e.code==='KeyN'||e.code==='F3'){
         e.preventDefault()
@@ -238,6 +239,10 @@ export class Input {
       return
     }
     if(timeline.active&&code!=='KeyZ')return
+    if(a.visiting&&(code==='KeyZ'||code==='Tab')){
+      a.note(code==='KeyZ'?COPY.rewindOnly:COPY.hostOnly)
+      return
+    }
     if(code==='KeyZ'){
       if(trials.current){a.note('Finish the test to rewind your sandbox');return}
       if(!timeline.begin()){a.note('Nothing to rewind yet');return}
@@ -538,7 +543,7 @@ export class Input {
   update(dt:number){
     const {a}=this
     const pads=navigator.getGamepads?.().filter((g):g is Gamepad=>!!g?.connected)??[]
-    const paired=a.screen==='game'&&!!a.scene.timeline.guest
+    const paired=a.screen==='game'&&a.couch
     // A single gamepad belongs to the guest. The host can use a second.
     const primary=paired?pads[1]:pads[0]
     if(this.waitForRelease){

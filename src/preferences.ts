@@ -19,11 +19,12 @@ export interface Preferences {
   avatar:Person
   outfit:number
   thirdPerson:boolean
+  name:string
 }
 export const defaults:Preferences={
   volume:.76,effects:.92,music:.38,sensitivity:1,fov:69,quality:'balanced',
   motion:window.matchMedia('(prefers-reduced-motion: reduce)').matches?.12:.82,
-  guidance:true,showFps:false,invert:false,muted:false,adaptive:true,gore:true,avatar:'foreman',outfit:-1,thirdPerson:false
+  guidance:true,showFps:false,invert:false,muted:false,adaptive:true,gore:true,avatar:'foreman',outfit:-1,thirdPerson:false,name:''
 }
 
 const key='fortunes-mod.pref.1'
@@ -35,6 +36,7 @@ export function preferences(){
       if(typeof x[k]===typeof p[k])Object.assign(p,{[k]:x[k]})
     }
   }catch{}
+  p.name=p.name.slice(0,16)
   if(!people.includes(p.avatar))p.avatar=defaults.avatar
   if(!TIERS.includes(p.quality))p.quality=defaults.quality
   if(!Number.isInteger(p.outfit)||p.outfit< -1||p.outfit>=swatches.length)p.outfit=-1

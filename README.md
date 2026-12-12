@@ -58,6 +58,12 @@ Choose **Split screen**. Player one keeps the mouse and WASD. Hand the other pla
 
 Touch controls change with what you’re holding. Open **How to play** on a phone for the touch guide. Desktop with hardware acceleration is the best place to start.
 
+### Online with up to three friends
+
+Choose **Play online**. The host picks **Host this world** and sends the invite code or link. Each friend pastes it into **Join** and sends back the reply code, which the host pastes before **Connect**. The host's world runs the physics; guests can build, drive and throw things in it, while travel, loading, rewind and slow motion stay with the host. When the host ends the session, a guest can keep a copy of the world.
+
+Browsers connect directly, helped by a public STUN server, so your IP address is shared with the people you play with. Some networks, such as many offices, schools and mobile hotspots, can't connect. Split screen is off while online.
+
 [![Sunset clause lights up the harbor. Captured in the game.](docs/media/sunset.jpg)](https://github.com/fortunexbt/fortunes-mod/releases/download/v1.0.0/Fortunes-Mod-2027-Gameplay.mp4)
 
 *Last photograph submitted by the harbor survey team.*

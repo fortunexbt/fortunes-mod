@@ -13,8 +13,9 @@ import { couch } from './split'
 import { courseLibrary, coursePause, courseResult, nameCourse } from './courses'
 import { editing } from './director'
 import { touchHints } from './guidance'
+import { online } from './online'
 
-export type Screen='home'|'game'|'pause'|'tests'|'result'|'inventory'|'workshop'|'map'|'options'|'guide'|'places'|'saves'|'photo'|'loading'|'confirm'|'couch'|'credits'|'courses'|'course-name'|'course-result'|'arcade'
+export type Screen='home'|'game'|'pause'|'tests'|'result'|'inventory'|'workshop'|'map'|'options'|'guide'|'places'|'saves'|'photo'|'loading'|'confirm'|'couch'|'credits'|'courses'|'course-name'|'course-result'|'arcade'|'online'
 
 export const action=(cmd:string,text:string,image='',cls='',value:string|number='')=>
   `<button type="button" class="rect ${cls}" data-cmd="${cmd}" data-value="${esc(String(value))}">${image?icon(image):''}${text}</button>`
@@ -46,8 +47,9 @@ function front(a:Play,home:boolean){
         ${item('start',play,'play',true)}
         ${!home&&trial?item('retry','Retry test','retry'):''}
         ${!home&&!trial?item('inventory','Spawn menu','cube')+item('map','Map & world','map'):''}
-        ${!trial?item('couch',a.paired?'Two players':'Split screen','pair'):''}
-        ${item('tests','Field tests','tests')}
+        ${!trial&&!a.online.on?item('couch',a.paired?'Two players':'Split screen','pair'):''}
+        ${!trial?item('online',a.online.on?'Online · '+(a.online.status?.members.length??1)+' players':'Play online','flag'):''}
+        ${a.online.guest?'':item('tests','Field tests','tests')}
         ${!trial?item('saves','Saved games','files'):''}
         ${home?item('places','Change map','map'):''}
         ${!home?item('photo','Photo & replay','camera'):''}
@@ -262,6 +264,7 @@ export function menu(a:Play){
     case 'course-name':return nameCourse(a)
     case 'course-result':return courseResult(a)
     case 'options':return options(a)
+    case 'online':return online(a)
     case 'credits':return sheet('Fortune’s Mod',`<div class="scroller guide">
       <h3>Design and development</h3><p>fortune · 2027</p>
       <h3>Tools and type</h3><p>Three.js · Rapier · Manrope · Barlow Condensed · IBM Plex Mono</p>
