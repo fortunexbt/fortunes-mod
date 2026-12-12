@@ -3,6 +3,7 @@ import { Vector3 } from 'three'
 import { SEA_LEVEL, type XYZ } from '../world-contract'
 import { construct } from './assembly'
 import type { Person } from './people'
+import type { Look } from './partner'
 import type { Bay } from './bay'
 import { approach, clamp, down, forward, heading, quat, right, START, STEP, up, v, vec, } from './kit'
 import type { Controls, Piece } from './types'
@@ -20,6 +21,9 @@ export type PilotState={
   cockpit:boolean
   tumble?:number
 }
+// Every field step() reads that PilotState lacks. Prediction resumes from it.
+export type Gait={grounded:boolean;swimming:boolean;jumpReady:boolean;lastGround:number;lastKick:number;stride:number;strideLength:number;lean:number;verticalOffset:number;bob:number;landing:number}
+export const GAIT_KEYS:readonly (keyof Gait)[]=['grounded','swimming','jumpReady','lastGround','lastKick','stride','strideLength','lean','verticalOffset','bob','landing']
 
 export class Explorer {
   readonly body:R.RigidBody
@@ -50,6 +54,8 @@ export class Explorer {
   private strideLength=0
   private lastKick=-1
   grapple?:Vector3
+  costume?:Look
+  private prediction=false
   constructor(readonly bay:Bay,readonly origin:XYZ=START,private readonly lead?:Explorer){
     this.position.fromArray(origin)
     this.previous.copy(this.position)
@@ -67,6 +73,30 @@ export class Explorer {
     this.controller.setApplyImpulsesToDynamicBodies(true)
     this.controller.setCharacterMass(77)
     this.view(1)
+  }
+  get predicted(){return this.prediction}
+  // A predicted copy of a remote pilot must never push the bodies it mirrors.
+  set predicted(on:boolean){
+    this.prediction=on
+    this.controller.setApplyImpulsesToDynamicBodies(!on)
+  }
+  get aim(){return forward.clone().applyQuaternion(heading(this.yaw,this.pitch))}
+  gait():Gait{
+    const {grounded,swimming,jumpReady,lastGround,lastKick,stride,strideLength,lean,verticalOffset,bob,landing}=this
+    return {grounded,swimming,jumpReady,lastGround,lastKick,stride,strideLength,lean,verticalOffset,bob,landing}
+  }
+  resume(g:Gait){
+    Object.assign(this,g)
+    this.put(this.position)
+  }
+  // The controller starts from the capsule collider, which a world step
+  // would otherwise only move after the next query.
+  put(at:Vector3){
+    this.position.copy(at)
+    this.previous.copy(at)
+    this.body.setTranslation(at,true)
+    this.body.setNextKinematicTranslation(at)
+    this.bay.world.propagateModifiedBodyPositionsToColliders()
   }
   readonly jolt=(impulse:Vector3)=>{
     if(!this.flying&&!this.fleet.driver&&!this.tumbling){
@@ -277,7 +307,7 @@ export class Explorer {
       this.bay.actors.audience.copy(this.eye)
       this.bay.chaos.listener.copy(this.eye)
     }
-    this.fleet.step(input)
+    if(!this.prediction)this.fleet.step(input)
     this.previous.copy(this.position)
     if(this.tumbling){this.sprawl(input);return}
     const ride=this.fleet.current

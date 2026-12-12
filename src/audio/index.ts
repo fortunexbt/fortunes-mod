@@ -36,6 +36,10 @@ class AudioRig<C extends BaseAudioContext> {
   }
 
   event(e:Effect){
+    if(e.kind==='horn'){
+      if(e.item)this.foley.horn(e.item,unit(1-e.point.distanceTo(this.mix.ear)/80))
+      return
+    }
     this.foley.event(e)
     const coast=this.ambience.coast
     if(e.kind==='pulse'&&coast?.nearWhale(e.point))coast.answer()

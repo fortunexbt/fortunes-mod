@@ -3,7 +3,7 @@ import { Circuits, isTuner } from './circuit'
 import { updateDiversion } from './props'
 import { floatLaunch } from './launch'
 import { damageCoach } from './coachwork'
-import { Chaos, device } from './chaos'
+import { Chaos, device, type Wave } from './chaos'
 import { Actors } from './actors'
 import R from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
@@ -48,6 +48,10 @@ function share<T extends Mark|Tie|WorldHit>(rows:T[]):T[]{
 function restored<T extends Mark|Tie|WorldHit>(rows:T[]):T[]{
   return recorded.has(rows)?rows:structuredClone(rows).map(remember)
 }
+// Paint, dents and countdowns replace the spec but leave the shape intact.
+function sameShape(a:Spec,b:Spec){
+  return a.item===b.item&&a.size===b.size&&a.material===b.material&&a.mass===b.mass&&a.human?.bone===b.human?.bone&&a.triangles===b.triangles
+}
 
 export function toLocal(p:Piece|undefined,x:Vector3) {
   return p ? x.clone().sub(p.body.translation()).applyQuaternion(quat(p.body.rotation()).invert()) : x.clone()
@@ -87,6 +91,12 @@ export class Bay {
   settings: WorldSettings = { gravity:1,night:0,rain:0,cycle:false,gust:0,damage:1 }
   time=0
   seq=1
+  // A mirror copies poses from a host and never steps. Set before populating.
+  mirror=false
+  muted=false
+  actor?:number
+  deed?:number
+  onMake?:(p:Piece)=>void
   emit:(event:Effect)=>void=()=>{}
   broken:(piece: Piece)=>void=()=>{}
   readonly onRemove=new Set<(piece:Piece)=>void>()
@@ -184,10 +194,13 @@ export class Bay {
   }
   make(item:Item, position:Vector3, orientation=quat(), tint?:number, fixed=false, spec?:Partial<Spec>){
     const base=parts[item]
-    return this.insert({id:this.seq++,item,mass:base.mass,size:base.size,material:base.material,strength:base.strength,tint,born:this.time,...spec},position,orientation,fixed)
+    const p=this.insert({id:this.seq++,item,mass:base.mass,size:base.size,material:base.material,strength:base.strength,tint,born:this.time,...spec},position,orientation,fixed)
+    this.onMake?.(p)
+    return p
   }
   private insert(spec:Spec,position:Vector3,orientation:Quaternion,fixed:boolean):Piece {
     const desc=fixed?R.RigidBodyDesc.fixed():R.RigidBodyDesc.dynamic()
+    if(this.mirror)desc.lockTranslations().lockRotations()
     desc.setTranslation(position.x,position.y,position.z).setRotation(orientation)
       .setLinearDamping(spec.item==='pendulum'?.003:spec.item==='ball'?.21:spec.item==='buoy'?.88:.048)
       .setAngularDamping(spec.human?1.25:spec.item==='shard'?.49:spec.item==='buoy'?1.5:.21)
@@ -198,6 +211,7 @@ export class Bay {
       lastImpact:-1,lastSplash:-1,lastBounce:-1
     }
     attachShapes(this.world,piece)
+    if(this.mirror)this.seal(piece)
     this.pieces.set(spec.id,piece)
     this.circuits.add(piece)
     this.byBody.set(body.handle,piece)
@@ -205,10 +219,19 @@ export class Bay {
     if(spec.item==='shard')this.rubble.add(spec.id)
     return piece
   }
+  // Muted colliders make no contact pairs, but every query still sees them.
+  private seal(p:Piece){
+    const {body}=p
+    body.lockTranslations(true,false)
+    body.lockRotations(true,false)
+    for(let i=0;i<body.numColliders();i++)body.collider(i).setCollisionGroups(0)
+    p.fork?.seal()
+  }
   get budget(){return HULL_LIMIT-this.pieces.size+this.rubble.size}
   canLink(count=1,released=0){
-    // Keep room for both pilots to bail out into articulated bodies.
-    return count===0||this.ties.size-released+count<=TIE_LIMIT-2*(skeleton.length-1)
+    // Keep room for every pilot, and always two, to bail out into articulated bodies.
+    const pilots=Math.max(2,1+this.chaos.guests.size)
+    return count===0||this.ties.size-released+count<=TIE_LIMIT-pilots*(skeleton.length-1)
   }
   bodyPiece(c:R.Collider|undefined|null){
     const p=c?.parent()
@@ -232,6 +255,7 @@ export class Bay {
     }
     body.setBodyType(fixed?R.RigidBodyType.Fixed:R.RigidBodyType.Dynamic,true)
     piece.fork?.pin(fixed)
+    if(this.mirror)this.seal(piece)
     if(!fixed){
       body.wakeUp()
       if(piece.spec.group)this.changed.add(piece.spec.group)
@@ -304,8 +328,8 @@ export class Bay {
   }
   private bind(spec:Tie){
     if(this.ties.size>=TIE_LIMIT||this.ties.has(spec.id))return
-    if(spec.type==='wire'){
-      if(!this.circuits.wire(spec))return
+    if(spec.type==='wire'||this.mirror){
+      if(spec.type==='wire'&&!this.circuits.wire(spec))return
       this.ties.set(spec.id,{spec})
       this.savedTies=undefined
       return spec
@@ -345,12 +369,17 @@ export class Bay {
     this.savedTies=undefined
     return spec
   }
-  effect(kind:Effect['kind'],point:Vector3,power=1,normal=up,piece?:Piece,material?:Matter){
-    this.emit({kind,point:point.clone(),power,normal:normal.clone(),material:material??piece?.spec.material??'concrete',
-      id:piece?.spec.id,item:piece?.spec.item,tint:piece?.spec.tint})
+  effect(kind:Effect['kind'],point:Vector3,power=1,normal=up,piece?:Piece,material?:Matter,tint=piece?.spec.tint,ear?:number){
+    if(this.muted)return
+    const e:Effect={kind,point:point.clone(),power,normal:normal.clone(),material:material??piece?.spec.material??'concrete',
+      id:piece?.spec.id,item:piece?.spec.item,tint}
+    if(ear!==undefined)e.ear=ear
+    if(this.actor!==undefined)e.by=this.actor
+    if(this.deed!==undefined)e.act=this.deed
+    this.emit(e)
   }
   mark(kind:MarkStyle,point:Vector3,normal:Vector3,size:number,height=size,dir?:Vector3,p?:Piece){
-    if(p?.spec.item==='shard')return
+    if(this.mirror||p?.spec.item==='shard')return
     const inv=p?quat(p.body.rotation()).invert():quat()
     const n=normal.clone().applyQuaternion(inv).normalize()
     const angle=dir?flatAngle(n,dir.clone().applyQuaternion(inv)):Math.random()*Math.PI*2
@@ -723,10 +752,12 @@ export class Bay {
       if(fixed)this.staticCache.set(piece,b)
       bodies.push(b)
     }
-    // Copy an event list on its next edit, not on every rewind sample.
+    return {time:this.time,seq:this.seq,waves:this.chaos.capture(),bodies,...this.lists(),settings:{...this.settings}}
+  }
+  // Copy an event list on its next edit, not on every rewind sample.
+  lists(){
     this.savedTies??=share(Array.from(this.ties.values(),t=>t.spec))
-    return {time:this.time,seq:this.seq,waves:this.chaos.capture(),bodies,ties:this.savedTies,
-      marks:share(this.marks),hits:share(this.hits),settings:{...this.settings}}
+    return {ties:this.savedTies,marks:share(this.marks),hits:share(this.hits)}
   }
   restore(frame: SceneState) {
     if(frame.ties.length>TIE_LIMIT||frame.hits.length>HIT_LIMIT)throw new RangeError('World history exceeds the save limits')
@@ -739,27 +770,17 @@ export class Bay {
     this.messages.clear()
     this.marks=restored(frame.marks)
     this.pendingHits.length=0
-    if(frame.hits!==this.hits&&(frame.hits.length!==this.hits.length||frame.hits.some((h,i)=>h!==this.hits[i]))){
-      this.hits=restored(frame.hits)
-      for(const area of this.surroundings)area.restoreDamage(this.hits)
-    }
-    for(const area of this.surroundings)area.step?.(this.time)
-    for(const listener of this.restoreListeners)listener(this.time)
+    this.restoreHits(restored,frame.hits)
+    this.seek(this.time)
     this.settings={...frame.settings}
     const byId=new Map(frame.bodies.map(s=>[s.spec.id,s]))
     const ties=restored(frame.ties)
-    if(ties!==this.savedTies){
-      const keep=new Set(ties)
-      for(const [key,w] of this.ties)if(!keep.has(w.spec))this.unlink(key)
-    }
+    this.unbind(ties)
     for(const [id,p] of this.pieces){
       const spec=byId.get(id)?.spec
       if(spec===p.spec)continue
-      // Paint, dents and countdowns replace the spec but leave the shape
-      // intact. Keep the rigid body and its joints in the same live world.
-      const prev=p.spec
-      if(spec&&spec.item===prev.item&&spec.size===prev.size&&spec.material===prev.material&&
-        spec.mass===prev.mass&&spec.human?.bone===prev.human?.bone&&spec.triangles===prev.triangles){
+      // Keep the rigid body and its joints in the same live world.
+      if(spec&&sameShape(spec,p.spec)){
         p.spec=spec
         this.staticCache.delete(p)
       }else this.remove(p,true)
@@ -780,9 +801,13 @@ export class Bay {
       p.previous.copy(pos)
       p.prevRot.copy(rot)
       p.prevVel.fromArray(s,7)
-      p.body.setLinvel(p.prevVel,true)
-      p.body.setAngvel(velocity.fromArray(s,10),true)
-      p.fork?.reset(entry.forks)
+      // A velocity written to a locked body still integrates.
+      if(!this.mirror){
+        p.body.setLinvel(p.prevVel,true)
+        p.body.setAngvel(velocity.fromArray(s,10),true)
+      }
+      if(this.mirror&&entry.forks)p.fork?.follow(entry.forks)
+      else p.fork?.reset(entry.forks)
       p.health=s[13]
       if(spec.item==='bayLeaf'&&p.powered!==!!s[14])swingDoor(this,p,!!s[14])
       p.powered=!!s[14]
@@ -792,12 +817,78 @@ export class Bay {
       if(s[16])p.body.sleep()
       else if(!s[15]&&p.body.isSleeping())p.body.wakeUp()
     }
-    if(ties!==this.savedTies){
-      for(const tie of ties)if(!this.ties.has(tie.id))this.bind(tie)
-      if(this.ties.size===ties.length)this.savedTies=share(ties)
-    }
+    this.rebind(ties)
     this.world.propagateModifiedBodyPositionsToColliders()
     this.changed.clear()
+  }
+  private restoreHits(load:(rows:WorldHit[])=>WorldHit[],hits:WorldHit[]){
+    if(hits===this.hits||hits.length===this.hits.length&&hits.every((h,i)=>h===this.hits[i]))return
+    this.hits=load(hits)
+    for(const area of this.surroundings)area.restoreDamage(this.hits)
+  }
+  private unbind(ties:Tie[]){
+    if(ties===this.savedTies)return
+    const keep=new Set(ties)
+    for(const [key,w] of this.ties)if(!keep.has(w.spec))this.unlink(key)
+  }
+  private rebind(ties:Tie[]){
+    if(ties===this.savedTies)return
+    for(const tie of ties)if(!this.ties.has(tie.id))this.bind(tie)
+    if(this.ties.size===ties.length)this.savedTies=share(ties)
+  }
+  // Mirrors only. Queries see bodies that were moved, made or woken after one tiny step.
+  settle(){const w=this.world,t=w.timestep;w.timestep=1e-4;w.step();w.timestep=t}
+  seek(time:number){
+    this.time=time
+    for(const area of this.surroundings)area.step?.(time)
+    for(const listener of this.restoreListeners)listener(time)
+  }
+  adopt({spec,state:s,forks}:BodyState){
+    let p=this.pieces.get(spec.id)
+    const pos=vec([s[0],s[1],s[2]]),rot=new Quaternion().fromArray(s,3)
+    if(p&&!sameShape(spec,p.spec)){
+      this.remove(p,true)
+      p=undefined
+    }
+    if(!p)p=this.insert(spec,pos,rot,!!s[15])
+    else{
+      p.spec=spec
+      this.pin(p,!!s[15])
+      p.body.setTranslation(pos,true)
+      p.body.setRotation(rot,true)
+    }
+    p.previous.copy(pos)
+    p.prevRot.copy(rot)
+    p.prevVel.set(0,0,0)
+    if(forks)p.fork?.follow(forks)
+    p.health=s[13]
+    p.powered=!!s[14]
+    this.staticCache.delete(p)
+    if(s[16])p.body.sleep()
+    else if(!s[15]&&p.body.isSleeping())p.body.wakeUp()
+    return p
+  }
+  edit(id:number,set:Record<string,unknown>){
+    const p=this.pieces.get(id)
+    if(!p)return
+    const spec:Record<string,unknown>={...p.spec}
+    for(const [key,value] of Object.entries(set)){
+      if(value===null)delete spec[key]
+      else spec[key]=value
+    }
+    p.spec=spec as Spec
+    this.staticCache.delete(p)
+  }
+  adoptLists({ties,marks,hits,events,settings}:{ties?:Tie[];marks?:Mark[];hits?:WorldHit[];events?:Wave[];settings?:Partial<WorldSettings>}){
+    if(ties){
+      const rows=ties.map(remember)
+      this.unbind(rows)
+      this.rebind(rows)
+    }
+    if(marks)this.marks=share(marks.map(remember))
+    if(hits)this.restoreHits(rows=>share(rows.map(remember)),hits)
+    if(events)this.chaos.events=events.slice()
+    if(settings)this.settings={...this.settings,...settings}
   }
 }
 

@@ -5,7 +5,7 @@ import type { Explorer, PilotState } from './explorer'
 import type { Hand } from './hand'
 import type { Effect, SceneState } from './types'
 
-export type Snapshot = {world:SceneState; pilot:PilotState; guest?:PilotState}
+export type Snapshot = {world:SceneState; pilot:PilotState; guest?:PilotState; crew?:(PilotState|null)[]}
 export const SAVE_SCHEMA='fortunes-mod/1'
 export const SAVE_MAPS=['bay','district','alpine','campo','galleria'] as const
 export type FieldSave={schema:typeof SAVE_SCHEMA;map:typeof SAVE_MAPS[number];time:number;data:Snapshot}
@@ -18,55 +18,87 @@ export class Timeline {
   private nextStamp=0
   private rewindTime=0
   active=false
-  guest?:Partner
-  private partner?:Partner
+  // Seat 0 is the user. Seat 1 is the couch or first online partner.
+  readonly seats:(Partner|undefined)[]=[]
+  readonly onRestore:(()=>void)[]=[]
+  private readonly pool:Partner[]=[]
   constructor(readonly bay:Bay,readonly user:Explorer,readonly hand:Hand){
     hand.undoPoint=()=>this.edit()
   }
+  get guest(){return this.seats[1]}
+  get others(){return this.seats.filter((p):p is Partner=>!!p)}
   get duration(){return this.history.length?this.bay.time-this.history[0].world.time:0}
   get canUndo(){return this.edits.length>0}
-  snapshot():Snapshot{
+  snapshot(save=false):Snapshot{
     const frame:Snapshot={world:this.bay.capture(),pilot:this.user.capture()}
-    if(this.guest)frame.guest=this.guest.player.capture()
+    const kept=(i:number)=>{
+      const p=this.seats[i]
+      return p&&!(save&&p.online)?p.player.capture():null
+    }
+    const guest=kept(1)
+    if(guest)frame.guest=guest
+    const crew=[kept(2),kept(3)]
+    if(crew.some(Boolean))frame.crew=crew
     return frame
   }
-  private connect(){
-    this.partner??=new Partner(this)
-    this.guest=this.partner
-    this.guest.connect()
-    return this.guest
+  private connect(i:number){
+    this.pool[i]??=new Partner(this,i)
+    const p=this.pool[i]
+    this.seats[i]=p
+    p.connect()
+    return p
   }
-  private disconnect(){
-    this.guest?.disconnect()
-    this.guest=undefined
+  private disconnect(i:number){
+    this.seats[i]?.disconnect()
+    this.seats[i]=undefined
+  }
+  seat(i:number,on:boolean,online=false){
+    const p=this.seats[i]
+    if(!on){
+      this.disconnect(i)
+      return
+    }
+    if(p){
+      p.online=online
+      return p
+    }
+    const added=this.connect(i)
+    added.online=online
+    added.regroup()
+    return added
   }
   split(on:boolean){
     if(!!this.guest===on)return
     this.finish()
-    if(on)this.connect().regroup()
-    else this.disconnect()
+    this.seat(1,on)
     this.reset()
   }
+  private pilot(frame:Snapshot,i:number){
+    return i===1?frame.guest:frame.crew?.[i-2]??undefined
+  }
   private restore(frame:Snapshot){
+    const others=this.others
     // A hit can refer to a Rapier body that is about to disappear.
     this.hand.hover=undefined
-    if(this.guest){
-      this.guest.hand.cancel()
-      this.guest.hand.hover=undefined
+    for(const p of others){
+      p.hand.cancel()
+      p.hand.hover=undefined
     }
-    // Release seats before restoring either pilot. Rewind can swap drivers.
-    this.guest?.player.fleet.leave()
+    // Release seats before restoring any pilot. Rewind can swap drivers.
+    for(const p of others)p.player.fleet.leave()
     this.bay.restore(frame.world)
     this.user.restore(frame.pilot)
-    if(this.guest){
-      if(frame.guest)this.guest.player.restore(frame.guest)
+    for(const p of others){
+      const pilot=this.pilot(frame,p.seat)
+      if(pilot)p.player.restore(pilot)
       else{
-        this.guest.player.tumble=0
-        this.guest.regroup()
+        p.player.tumble=0
+        p.regroup()
       }
     }
+    for(const f of this.onRestore)f()
   }
-  save(map:FieldSave['map']='bay'):FieldSave{return {schema:SAVE_SCHEMA,map,time:Date.now(),data:this.snapshot()}}
+  save(map:FieldSave['map']='bay'):FieldSave{return {schema:SAVE_SCHEMA,map,time:Date.now(),data:this.snapshot(true)}}
   cue(event:Effect){
     if(!this.active&&this.cues.length<96)this.cues.push({time:this.bay.time,event})
   }
@@ -81,8 +113,11 @@ export class Timeline {
     return new Replay([...frames,latest])
   }
   project(frame:Snapshot){
-    if(frame.guest&&!this.guest)this.connect()
-    if(!frame.guest&&this.guest)this.disconnect()
+    for(let i=1;i<4;i++){
+      const want=!!this.pilot(frame,i)
+      if(want&&!this.seats[i])this.connect(i)
+      if(!want&&this.seats[i])this.disconnect(i)
+    }
     this.restore(frame)
   }
   record() {
@@ -123,21 +158,22 @@ export class Timeline {
     this.record()
   }
   // A test or a custom course borrows the scene without taking the sandbox's
-  // tool, vehicle state, guest, undo stack or remaining rewind time.
+  // tool, vehicle state, partners, undo stack or remaining rewind time.
   suspend(){
     this.finish()
     const frame=this.snapshot()
     const {active,flavor,tintIndex,lastItem,lastTint,lastDesign}=this.hand
     const {fleet}=this.user
     const rides=Array.from(fleet.rides)
-    this.disconnect()
+    const seated=this.others.map(p=>[p.seat,p.online] as const)
+    for(const [i] of seated)this.disconnect(i)
     const {history,edits,nextStamp,cues}=this
     this.cues=[]
     this.history=[]
     this.edits=[]
     this.nextStamp=0
     return ()=>{
-      if(frame.guest)this.connect()
+      for(const [i,online] of seated)this.connect(i).online=online
       this.reset(frame)
       Object.assign(this.hand,{active,flavor,tintIndex,lastItem,lastTint,lastDesign,hover:undefined})
       for(const [id,ride] of rides){
@@ -153,7 +189,7 @@ export class Timeline {
   begin(){
     if(this.history.length<2)return false
     this.hand.cancel()
-    this.guest?.hand.cancel()
+    for(const p of this.others)p.hand.cancel()
     this.active=true
     this.historyTime=this.bay.time
     this.rewindTime=0

@@ -63,7 +63,7 @@ test('two pilots walk separately, share the world, and can launch each other in 
   other.data.pilot.tumble=guest.player.tumble
   assert.ok(!validSave(other))
   timeline.split(false)
-  assert.equal(b.chaos.guest,undefined)
+  assert.equal(b.chaos.guests.size,0)
   assert.ok(!guest.player.body.isEnabled())
   assert.ok(!b.pieces.has(hips.spec.id))
   assert.ok(!timeline.guest)

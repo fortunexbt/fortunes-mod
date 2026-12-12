@@ -25,7 +25,7 @@ type Fitting={collider:R.Collider;offset:Vector3}
 // rests on the actual tines, never a weld or a parent transform.
 export class Forks {
   readonly carriage:R.RigidBody
-  private readonly lift:R.PrismaticImpulseJoint
+  private lift?:R.PrismaticImpulseJoint
   private readonly fittings:Fitting[]=[]
   private readonly stage:Fitting[]=[]
   private target=0
@@ -34,7 +34,7 @@ export class Forks {
   prevHeight=0
   prevAngle=0
 
-  constructor(world:R.World,private readonly body:R.RigidBody){
+  constructor(private readonly world:R.World,private readonly body:R.RigidBody){
     body.setAdditionalSolverIterations(2)
     const desc=body.isFixed()?R.RigidBodyDesc.fixed():R.RigidBodyDesc.dynamic()
     this.carriage=world.createRigidBody(desc.setCcdEnabled(true).setAdditionalSolverIterations(3)
@@ -55,11 +55,12 @@ export class Forks {
     add(R.ColliderDesc.roundCuboid(.558,.484,.034,.012),[0,.525,.023])
     add(R.ColliderDesc.roundCuboid(.418,.03,.044,.009),[0,1.34,-1.294],true)
     const data=R.JointData.prismatic(vec(forkHeel),zero,up)
-    this.lift=world.createImpulseJoint(data,body,this.carriage,true) as R.PrismaticImpulseJoint
-    this.lift.setContactsEnabled(false)
-    this.lift.setLimits(0,liftLimit)
-    this.lift.configureMotorModel(R.MotorModel.AccelerationBased)
-    this.lift.setMotorMaxForce(34000)
+    const lift=world.createImpulseJoint(data,body,this.carriage,true) as R.PrismaticImpulseJoint
+    lift.setContactsEnabled(false)
+    lift.setLimits(0,liftLimit)
+    lift.configureMotorModel(R.MotorModel.AccelerationBased)
+    lift.setMotorMaxForce(34000)
+    this.lift=lift
     this.reset()
   }
   get height(){
@@ -86,6 +87,18 @@ export class Forks {
     this.rotate()
     this.extend(height)
     this.motor()
+  }
+  // A mirror places the carriage from the host's fork state and never solves the lift.
+  seal(){
+    if(this.lift)this.world.removeImpulseJoint(this.lift,false)
+    this.lift=undefined
+    const c=this.carriage
+    c.lockTranslations(true,false)
+    c.lockRotations(true,false)
+    for(let i=0;i<c.numColliders();i++)c.collider(i).setCollisionGroups(0)
+  }
+  follow(s:ForkState){
+    this.reset([s[0],s[1],s[2],s[3],0])
   }
   pin(fixed:boolean){
     this.carriage.setBodyType(fixed?R.RigidBodyType.Fixed:R.RigidBodyType.Dynamic,true)
@@ -117,7 +130,7 @@ export class Forks {
     this.motor()
   }
   private motor(){
-    this.lift.configureMotor(this.target,this.pump,6200,155)
+    this.lift?.configureMotor(this.target,this.pump,6200,155)
   }
   private rotate(){
     const rotation=quat().setFromAxisAngle(right,this.angle)

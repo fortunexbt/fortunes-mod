@@ -3,7 +3,8 @@ import * as T from 'three'
 import { createGauntlet } from '../objects/gauntlet'
 import { fromLocal } from '../sim/bay'
 import type { Hand } from '../sim/hand'
-import { clamp, down, right, up, v, vec, } from '../sim/kit'
+import { clamp, down, quat, right, up, v, vec, } from '../sim/kit'
+import type { Piece } from '../sim/types'
 import { parts } from '../sim/catalog'
 import type { CourseSession } from '../sim/courseSession'
 import { gateNormal, gateRadius } from '../sim/course'
@@ -15,6 +16,12 @@ import { preview } from './parts'
 
 const vector=new T.Vector3(),axis=new T.Vector3(),across=new T.Vector3(),normal=new T.Vector3(),z=new T.Vector3(0,0,1)
 const matrix=new T.Matrix4(),scale=new T.Vector3(),spin=new T.Quaternion(),rgb=new T.Color()
+// Follow a piece between physics steps, as the solid view draws it.
+function attached(p:Piece|undefined,local:T.Vector3,alpha:number){
+  if(!p||alpha===1)return fromLocal(p,local)
+  const turn=quat(p.body.rotation()).slerp(p.prevRot,1-alpha)
+  return local.clone().applyQuaternion(turn).add(v(p.body.translation()).lerp(p.previous,1-alpha))
+}
 const glowM=(c:number,power=1)=>new T.MeshBasicMaterial({color:new T.Color(c).multiplyScalar(power),toneMapped:false})
 class Strings {
   readonly root=new T.Group()
@@ -276,7 +283,7 @@ export class Fields {
       this.next.scale.setScalar(t.radius)
     }
   }
-  update(time:number,dt:number,active:boolean,palm?:T.Vector3){
+  update(time:number,dt:number,active:boolean,palm?:T.Vector3,alpha=1){
     const {hand,handModel,view,strings}=this
     const {bay,player}=hand
     this.gates(time)
@@ -330,7 +337,7 @@ export class Fields {
       tip.y*=fovRatio
       tip.applyQuaternion(view.camera.quaternion).add(view.camera.position)
       if(palm)tip.copy(palm)
-      const target=hand.gripPoint??player.grapple??hand.beam?.to
+      const target=(hand.held&&attached(hand.held,hand.offset,alpha))??player.grapple??hand.beam?.to
       if(target){
         strings.beam(hand.beam?.from??tip,target,hand.color,time,hand.beam?1.72:1)
         if(hand.held){
@@ -346,10 +353,10 @@ export class Fields {
         view.lamps[1].intensity=1.87+k*4.1
         strings.ball(tip,.012+k*.035,hand.color,true)
       }
-      const first=hand.pinnedPoint
+      const first=hand.pin&&attached(hand.pin.part,hand.pin.offset,alpha)
       if(first){
         strings.ball(first,.078,hand.color,true)
-        const end=hand.hover?.point??player.eye.clone().addScaledVector(player.direction,6)
+        const end=hand.aim??hand.hover?.point??player.eye.clone().addScaledVector(player.direction,6)
         strings.line(first,end,.014,hand.color,true)
       }
       const stamp=hand.stamp

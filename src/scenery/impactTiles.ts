@@ -51,6 +51,13 @@ export class ImpactTiles<T extends {x:number;z:number}> {
       this.hits.length=hits.length
       return changed
     }
+    // A host streams new impacts onto the end of the list.
+    if(hits.length>this.hits.length&&this.hits.every((h,i)=>sameHit(h,hits[i]))){
+      const added:T[]=[]
+      for(let i=this.hits.length;i<hits.length;i++)this.add(hits[i],i,this.history,added)
+      this.hits=hits.slice()
+      return new Set(added)
+    }
     const after=new Map<T,number[]>()
     for(let i=0;i<hits.length;i++)this.add(hits[i],i,after)
     for(const [tile,previous] of this.history){

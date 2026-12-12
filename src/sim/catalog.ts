@@ -2,7 +2,8 @@ import type { XYZ } from '../world-contract'
 
 export const categories = ['Rides','People','Chaos','Junk','Machinery','Construction','Materials','Salvage','Assemblies','Controls','Oddities'] as const
 export type Category = typeof categories[number]
-export type Matter = 'steel'|'concrete'|'brick'|'wood'|'glass'|'rubber'|'cloth'|'plastic'|'foam'
+export const MATTERS = ['steel','concrete','brick','wood','glass','rubber','cloth','plastic','foam'] as const
+export type Matter = typeof MATTERS[number]
 export type Building = 'steel'|'concrete'|'brick'|'wood'|'glass'
 export type Shape = 'box'|'ball'|'cylinder'|'tire'|'buggy'|'wagon'|'launch'|'avion'|'forklift'|'pallet'|'jet'|'duck'|'couch'|'chair'|'toilet'|'bin'|'stop'|'desk'|'capsule'|'cone'|'wedge'|'debris'
 export type Part = {

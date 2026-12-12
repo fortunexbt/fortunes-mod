@@ -382,7 +382,7 @@ export class Input {
     if(this.a.screen!=='game'||trials.current||timeline.active||player.fleet.driver||player.tumbling||hand.held||hand.stamp||!part)return ''
     const {human}=part.spec
     if(!human)return 'Repair'
-    return human.actor===hand.partner?.player.tumble?'Help up':'Revive'
+    return hand.teammate(human.actor)?'Help up':'Revive'
   }
 
   private labels(){
