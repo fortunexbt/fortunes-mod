@@ -89,6 +89,16 @@ export class Explorer {
     Object.assign(this,g)
     this.put(this.position)
   }
+  // The controller is sensitive below f32, so an online seat and its guest's
+  // prediction both step from the f32 state the wire carries.
+  round(){
+    const f=Math.fround,{position:p,velocity:u}=this
+    p.set(f(p.x),f(p.y),f(p.z))
+    u.set(f(u.x),f(u.y),f(u.z))
+    const g:Record<string,number|boolean>=this.gait()
+    for(const k of GAIT_KEYS)if(typeof g[k]==='number')g[k]=f(g[k])
+    this.resume(g as Gait)
+  }
   // The controller starts from the capsule collider, which a world step
   // would otherwise only move after the next query.
   put(at:Vector3){

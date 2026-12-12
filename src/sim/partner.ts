@@ -186,6 +186,8 @@ export class Partner{
   step(){
     const b=this.timeline.bay
     b.actor=this.seat
+    const p=this.player
+    if(this.online&&!p.tumbling&&!p.fleet.current)p.round()
     this.pull?.()
     this.player.view(1)
     this.player.step(this.controls)
