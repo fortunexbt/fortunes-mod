@@ -1,4 +1,4 @@
-# TUMBLE BAY
+# Fortune’s Mod (2027)
 
 **Municipal Works · Experimental Physics Division**
 
@@ -10,9 +10,9 @@
 
 An original first-person physics sandbox about bad ideas and good suspension. A crane hangs over a concrete test deck. An office has been set up on the driving line. You have the keys.
 
-**Public alpha in development**  /  [Master plan](docs/MASTERPLAN.md)  /  [Pre-releases](https://github.com/fortunexbt/tumble-bay/releases)
+**Public alpha in development**  /  [Master plan](docs/MASTERPLAN.md)  /  [Pre-releases](https://github.com/fortunexbt/fortunes-mod/releases)
 
-This first preview shows the live harbor renderer. The playable build is being assembled and tested. A downloadable pre-release will appear here once it passes the release checks.
+The first offline build is in playtesting. The port at Tumble Bay, the apartment blocks of Novy Dvor and the slopes of Val Brina share the same tools, vehicles and physics. The downloadable pre-release will appear here after the release checks.
 
 ### Work orders
 
@@ -23,7 +23,7 @@ This first preview shows the live harbor renderer. The playable build is being a
 
 ### Under the deck
 
-TypeScript, Three.js and Rapier. The design combines a fixed-step physical world, breakable assemblies, procedural sound and screen-space surface marks. The target is a self-contained browser game for keyboard and mouse.
+TypeScript, Three.js and Rapier. The design combines a fixed-step physical world, breakable assemblies, procedural sound and screen-space surface marks. The offline build runs in a browser with WebGL 2.
 
 The game is aimed at a mature audience. The alpha plan includes optional graphic ragdoll effects, intense flashes and loud impacts.
 
