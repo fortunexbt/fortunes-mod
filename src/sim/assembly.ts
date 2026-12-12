@@ -1,3 +1,4 @@
+import { construction } from './construction'
 import { type Anatomy, skeleton, jointPosition, centers, paired, pivots, anatomy } from './people'
 import { type Quaternion, Vector3 } from 'three'
 import { type Item, parts } from './catalog'
@@ -25,7 +26,8 @@ export function assembly(id: Item,tint?:number) {
   const link=(a:number,b:number,type:Join,p:XYZ,q=p,internal=false,axis?:XYZ)=>{
     joints.push({a,b,type,anchor:vec(p),other:vec(q),internal,axis:axis&&vec(axis)})
   }
-  switch(id){
+  if(parts[id].category==='Construction')construction(id,add,link)
+  else switch(id){
     case 'auditor':
     case 'foreman':{
       const positions=new Map<string,number>()
@@ -44,6 +46,41 @@ export function assembly(id: Item,tint?:number) {
     case 'freight':{
       add('pallet',0,-.31,0)
       for(const z of [-.293,.293])for(const x of [-.335,.335])add('carton',x,.105,z)
+      break
+    }
+    case 'broadcast':{
+      const desk=add('desk',0,-.308,0)
+      const camera=add('camera',-.544,.316,.012,[0,-.389,0])
+      const tv=add('television',.263,.394,.033)
+      link(desk,camera,'weld',[-.544,.085,.065])
+      link(desk,tv,'weld',[.263,.085,.033])
+      break
+    }
+    case 'overtime':{
+      const desk=add('desk',0,-.213,0)
+      const writer=add('typewriter',0,.345,.015)
+      const button=add('switchbox',-.56,.293,.012)
+      const clock=add('timer',.56,.391,.015)
+      for(const i of [button,clock,writer])link(desk,i,'weld',[members[i].position.x,.18,.015])
+      link(button,clock,'wire',[-.494,.31,.296],[.381,.343,.246])
+      link(clock,writer,'wire',[.291,.307,0],[.252,.31,0])
+      break
+    }
+    case 'refills':{
+      const machine=add('vending',.436,0,.98,undefined,true)
+      const pad=add('pressurePad',-.304,-.883,-.655,undefined,true)
+      link(pad,machine,'wire',[.425,-.826,.149],[.501,-.73,.538])
+      break
+    }
+    case 'chime':{
+      const piano=add('piano',0,-.205,.65,undefined,true)
+      const sensor=add('photocell',1.72,-.671,-.689,[0,Math.PI*.5,0],true)
+      const bell=add('beacon',0,.691,.65)
+      const lamp=add('beacon',-1.752,-.691,-.689,undefined,true)
+      link(piano,bell,'weld',[0,.485,.65])
+      link(sensor,piano,'wire',[1.871,-.615,-.618],[.9,-.55,.406])
+      link(sensor,bell,'wire',[1.871,-.615,-.74],[.149,.593,.62])
+      link(sensor,lamp,'wire',[1.68,-.871,-.555],[-1.60,-.749,-.596])
       break
     }
     case 'office':{
@@ -227,7 +264,7 @@ export function assembly(id: Item,tint?:number) {
       link(parent,weight,'cable',[0,-1.66,0],[0,-1.87,0])
       break
     }
-    default:add(id,0,0,0,undefined,id==='spring'||id==='vortex'||id==='ramp')
+    default:add(id,0,0,0,undefined,id==='spring'||id==='vortex'||id==='ramp'||id==='pressurePad'||id==='photocell')
   }
   return {members,joints}
 }
@@ -257,7 +294,7 @@ export function construct(bay:Bay,id:Item,at:Vector3,orient=quat(),tint?:number,
 
 export function copyAssembly(bay:Bay,root:Piece,offset:Vector3){
   if(bay.pieces.get(root.spec.id)!==root)return []
-  const originals=bay.assembly(root.spec.id)
+  const originals=bay.assembly(root.spec.id,true,true)
   const shards=originals.filter(o=>o.spec.item==='shard').length
   if(originals.length-shards>bay.budget||bay.rubble.size+shards>RUBBLE_LIMIT)return []
   const ids=new Map(originals.map((p,i)=>[p.spec.id,bay.seq+i]))
@@ -269,7 +306,7 @@ export function copyAssembly(bay:Bay,root:Piece,offset:Vector3){
   if(!bay.canLink(links.length))return []
   const copies=originals.map(old=>{
     const p=bay.make(old.spec.item,v(old.body.translation()).add(offset),quat(old.body.rotation()),old.spec.tint,old.body.isFixed(),
-      {size:old.spec.size,mass:old.spec.mass,material:old.spec.material,strength:old.spec.strength,triangles:old.spec.triangles,human:old.spec.human,wounds:old.spec.wounds,dents:old.spec.dents,panels:old.spec.panels,cue:old.spec.cue})
+      {size:old.spec.size,mass:old.spec.mass,material:old.spec.material,strength:old.spec.strength,triangles:old.spec.triangles,human:old.spec.human,wounds:old.spec.wounds,dents:old.spec.dents,panels:old.spec.panels,dial:old.spec.dial,cue:old.spec.cue})
     if(old.fork)p.fork?.reset(old.fork.capture())
     p.powered=old.powered
     const human=old.spec.human
@@ -365,4 +402,7 @@ export function startPopulation(bay:Bay){
   place('globe',-131.94,12.34,-Math.PI*.5,.794)
   place('tape',-131.88,12.93,-Math.PI*.5,.794)
   place('chair',-130.95,12.98,1.9)
+  // Mounting releases the moorings, so both boats stay put until claimed.
+  bay.make('launch',new Vector3(17.32,-3.85,-104.95),heading(-Math.PI*.5),undefined,true)
+  bay.make('launch',new Vector3(17.32,-3.85,-102.3),heading(-Math.PI*.5),0x288581,true)
 }

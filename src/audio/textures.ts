@@ -78,7 +78,29 @@ function rip(){
   return s.noise(.022,.407,.31,1557,.77,.072,3,.18).modes(.402,[548,963,1710],.51,.115)
 }
 
+// The last cabinets left running in Orbita 84 play a short attract loop.
+function token(){
+  const s=new Clip(1.09,24000)
+  for(const [i,n] of [0,7,10,14,19,17,14,7].entries()){
+    const f=220*2**(n/12),t=.106*i
+    s.tone(t,.127,.53,f,f,.005,3,.021).tone(t,.092,.14,f*3,f*3,.003,4,.02)
+      .noise(t,.04,.05,3781,.51)
+  }
+  return s
+}
+
+function closing(){
+  const s=new Clip(3.1,22050)
+  for(const [i,f] of [523.25,659.26,587.33,392].entries()){
+    const t=.405*i
+    s.tone(t,1.56,.63,f,f,.019,4,.21).tone(t,1.38,.29,2.01*f,2.01*f,.013,6,.09)
+      .modes(t,[f*2.7,f*3.1,f*4.01],.16,.128)
+  }
+  return s
+}
+
 export const textures={
+  closing,token,
   snow:()=>crunch(1017),powder:()=>crunch(17926),
   salt:()=>new Clip(.29).noise(.004,.158,.57,1687,.97,.007,5,.036)
     .noise(.019,.234,.39,3170,1.26,.023,4,.045).noise(.006,.111,.52,575,.72,.006,6,.26),

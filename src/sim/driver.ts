@@ -33,7 +33,7 @@ export function machineLayout(seat:number,item:(id:number)=>Item|undefined,ties:
   if(!isSeat(item(seat)))return
   const edges=new Map<number,Tie[]>()
   for(const tie of ties){
-    if(tie.internal||!tie.a||!tie.b)continue
+    if(tie.internal||tie.type==='wire'||!tie.a||!tie.b)continue
     for(const id of [tie.a,tie.b]){
       const list=edges.get(id)
       if(list)list.push(tie)
@@ -84,7 +84,7 @@ export function startMachine(bay:Bay,p:Piece):Machine|undefined {
 
 function axle(bay:Bay,id:number){
   const link=bay.ties.get(id)
-  if(link?.spec.type==='axle'&&link.joint.isValid())return link.joint as R.RevoluteImpulseJoint
+  if(link?.spec.type==='axle'&&link.joint?.isValid())return link.joint as R.RevoluteImpulseJoint
 }
 
 export function stopMachine(bay:Bay,machine:Machine){

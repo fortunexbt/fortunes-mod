@@ -1,0 +1,38 @@
+.sheet.course-sheet{width:min(94vw,900px)}
+.courses{padding:var(--gap);display:flex;flex-direction:column;gap:var(--gap)}
+.course-start{display:grid;grid-template-columns:37% 1fr;gap:var(--gap);align-items:stretch}
+.course-start .place-img{display:block;height:100%;aspect-ratio:auto;border-radius:6px;min-height:165px}
+.course-start .type{color:var(--yellow);font-size:.92em;letter-spacing:.02em}
+.course-start h3{font-size:clamp(23px,2.4vw,36px);line-height:1.04;letter-spacing:-.05em;margin:.32em 0}
+.course-start p,#course-form p{line-height:1.49;color:var(--pale)}
+.course-start .row{margin-top:1.28em;gap:.7em;flex-wrap:wrap}
+.course-warning{color:var(--yellow)}
+.route-plan{flex:none;width:22%;min-width:88px;max-width:162px;background-color:#10191d;background-image:linear-gradient(to right,#ffffff09 1px,transparent 1px),linear-gradient(to bottom,#ffffff09 1px,transparent 1px);background-size:15px 15px;border:1px solid var(--line);border-radius:5px}
+.run-list>.save-entry:last-child{padding-bottom:0}
+.sheet.course-finish{width:min(94vw,680px)}
+#course-form{display:grid;grid-template-columns:.9fr 1.32fr;align-items:center;padding:var(--gap);gap:var(--gap)}
+#course-form .route-plan{width:100%;max-width:none}
+#course-form label{font-weight:730}
+#course-form input{margin:.5em 0 .58em;width:100%;min-width:0;background:#0e161b;color:var(--paper);border:1px solid var(--line);border-radius:5px;padding:.7em;font-size:max(16px,1em)}
+#course-form .rect{margin-top:1.08em}
+.course-link{margin-right:.67em}
+#challenge.course #objective{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#challenge.course #time{flex:none}
+@media (max-width:760px){
+ .course-start{grid-template-columns:1fr}
+ .course-start .place-img{aspect-ratio:3.26;min-height:74px}
+ .course-start .row{gap:.47em}
+ .course-start .rect{flex:auto;font-size:.92em;justify-content:center;padding-inline:.63em}
+ .course-link{margin-right:0;font-size:.87em;padding-inline:.74em}
+ .test-sheet .test-count{display:none}
+ .course-sheet .save-entry{gap:7px}
+ .course-sheet .save-entry button:first-child{gap:.79em}
+ .course-sheet .save-entry .route-plan{width:24%;min-width:52px}
+ #course-form{grid-template-columns:1fr}
+ #course-form .route-plan{height:115px}
+}
+@media(max-height:500px){
+ .course-start,.course-finish #course-form{grid-template-columns:29% 1fr}
+ .course-start .row{margin-top:.65em}
+ .course-start .place-img{aspect-ratio:auto}
+}

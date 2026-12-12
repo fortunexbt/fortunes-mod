@@ -17,7 +17,8 @@ export const destinations={
   bay:{title:'Tumble Bay',detail:'A working port with a launch ramp, a glass test hall and an airborne whale.',place:'Test Deck'},
   district:{title:'Novy Dvor',detail:'Concrete flats, a market hall and an empty swimming pool. Check the parking garage.',place:'District square'},
   alpine:{title:'Val Brina',detail:'Take the cable car to the summit. Get back down in whatever you can find.',place:'Arrival plaza'},
-  campo:{title:'Campo Volo',detail:'A disused airfield in Umbria. Plenty of room to build something unreasonable.',place:'Airfield'}
+  campo:{title:'Campo Volo',detail:'A disused airfield in Umbria. Plenty of room to build something unreasonable.',place:'Airfield'},
+  galleria:{title:'Galleria Aurora',detail:'The shops are closed. The escalators are still running. Take the car upstairs.',place:'Atrium'}
 }
 
 export const ratings=['','Bronze','Silver','Gold']

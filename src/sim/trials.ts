@@ -10,9 +10,10 @@ import type { Snapshot, Timeline } from './record'
 import { portTests, type TestStep } from './trials/port'
 import { alpineTests } from './trials/alpine'
 import { districtTests } from './trials/district'
+import { galleriaTests } from './trials/galleria'
 import { campoTests } from './trials/campo'
 
-const tests={...portTests,...districtTests,...alpineTests,...campoTests}
+const tests={...portTests,...districtTests,...alpineTests,...campoTests,...galleriaTests}
 
 export type Outcome='won'|'lost'|'racing'
 
@@ -44,25 +45,12 @@ export class Trials {
     if(!t||this.state!=='won')return 0
     return this.scoreTime<=t.medals[0]?3:this.scoreTime<=t.medals[1]?2:1
   }
-  private saveSandbox(){
-    const resume=this.timeline.suspend()
-    const {active,flavor,tintIndex,lastItem,lastTint}=this.hand
-    const {fleet}=this.player
-    const rides=Array.from(fleet.rides)
-    return ()=>{
-      resume()
-      Object.assign(this.hand,{active,flavor,tintIndex,lastItem,lastTint,hover:undefined})
-      for(const [id,ride] of rides){
-        const p=this.bay.pieces.get(id)
-        if(p&&!ride.machine)fleet.rides.set(id,{...ride,p})
-      }
-    }
-  }
   private clearPath(id:Trial['id']){
     for(const p of this.bay.pieces.values()) {
       if(p.spec.item==='structure')continue
       const {x,z}=p.body.translation()
-      const workshop=id==='loading'&&Math.abs(x+69)<4&&z>2&&z<23
+      const workshop=(id==='solo'||id==='postale')&&p.spec.item==='avion'&&Math.hypot(x+24,z-116)<6
+        ||id==='loading'&&Math.abs(x+69)<4&&z>2&&z<23
         ||id==='sled'&&Math.abs(x+27)<6&&z> -26&&z<28
         ||id==='fan'&&Math.abs(x-29)<5&&Math.abs(z-6)<6
         ||id==='landing'&&Math.abs(x)<6&&z> -216&&z<40
@@ -70,7 +58,8 @@ export class Trials {
       const clear=id==='air'||id==='gap'||id==='basket'||id==='strike'
       const pond=id==='ducks'&&Math.abs(x)<13&&z<3&&z> -31
       const road=(id==='freight'||id==='tour')&&x< -12&&Math.abs(z)<6
-      if(workshop||jump||pond||road||clear&&Math.abs(x)<7&&z<33||id==='demolition'&&x<-22&&z>25&&z<39){
+      const parking=id==='express'&&p.spec.item==='buggy'&&z>100
+      if(parking||workshop||jump||pond||road||clear&&Math.abs(x)<7&&z<33||id==='demolition'&&x<-22&&z>25&&z<39){
         for(const part of this.bay.assembly(p.spec.id))this.bay.remove(part)
       }
     }
@@ -95,7 +84,7 @@ export class Trials {
   start(index:number) {
     const t=trials[index]
     if(!t)return
-    this.resume??=this.saveSandbox()
+    this.resume??=this.timeline.suspend()
     this.timeline.reset(this.fresh)
     this.current=t
     this.clearPath(t.id)
@@ -135,9 +124,10 @@ export class Trials {
       this.aimAt(center.clone().add(new Vector3(-.623,.035,0)))
       this.hand.select(3)
     }else if(t.route||t.id==='gap'){
-      const model=t.id==='bank'?'wagon':t.id==='gap'||t.id==='slalom'?'buggy':'jet'
-      this.vehicle=construct(this.bay,model,vec(t.spot))[0]
+      const model=t.id==='postale'?'avion':t.id==='wake'?'launch':t.id==='bank'?'wagon':t.id==='gap'||t.id==='slalom'||t.id==='express'?'buggy':'jet'
+      this.vehicle=construct(this.bay,model,vec(t.spot),heading(0,model==='avion'?.19:0))[0]
       this.player.enter(this.vehicle)
+      if(t.id==='wake')this.bay.make('ramp',new Vector3(88.8,-3.9,-190),heading(-.322),0xf57b2f,true)
       if(t.route)this.setGate(t)
     }else this.check=tests[t.id](this,t)
     this.player.view(1)
@@ -224,8 +214,10 @@ export class Trials {
         if(pos.z< -80&&pos.z> -137&&Math.abs(pos.x)<13&&ride.ground>1&&pos.y>=0&&pos.y<2)this.score=1
         if(pos.z< -143)return this.result(false,'You overshot the pier. Use less boost.')
         if(pos.y< -1.8)return this.result(false,'You missed the landing. Hold W and stay straight.')
-      }else if((id==='slalom'||id==='bank')&&pos.clone().sub(this.goal).dot(this.normal)< -7){
-        return this.result(false,'Missed a gate. Ease off W and steer sooner.')
+      }else if(id==='postale'&&pos.clone().sub(this.goal).dot(this.normal)< -9){
+        return this.result(false,'Missed a gate. Start banking before you reach the next ring.')
+      }else if((id==='slalom'||id==='bank'||id==='express'||id==='wake')&&pos.clone().sub(this.goal).dot(this.normal)< -7){
+        return this.result(false,id==='wake'?'Missed a gate. Start turning earlier and save boost for the arch.':'Missed a gate. Ease off W and steer sooner.')
       }else if(this.crosses(ride.p,this.current.radius-.2)){
         this.score++
         this.bay.effect('ring',pos,.8)

@@ -20,6 +20,9 @@ export type Range = {part: Section, from:number, end:number}
 const a=new Vector3(),b=new Vector3(),p=new Vector3()
 const shapeRotation=new Quaternion(),euler=new Euler()
 const zero:XYZ=[0,0,0]
+const spanSize=256*3
+// A journal record stores the vertex offset and its prior XYZ and RGB.
+const scratch=new Float32Array(spanSize/3*7)
 
 // Several fixed steps can run before a draw. Keep earlier pending writes,
 // merge adjacent spans and bound the queue for off-camera meshes.
@@ -190,14 +193,28 @@ class Section {
     if(this.group) {
       this.group.matrix.copy(this.matrix)
       this.group.matrixWorldNeedsUpdate=true
-    } else for(const {data,from,end} of this.spans) {
-      const {deformed,normals,position,normal}=data
-      for(let j=from;j<end;j+=3) {
-        a.fromArray(deformed,j).applyMatrix4(this.matrix).toArray(position.array,j)
-        a.fromArray(normals,j).applyQuaternion(this.spin).toArray(normal.array,j)
+    } else {
+      const m=this.matrix.elements
+      const {x:qx,y:qy,z:qz,w}=this.spin
+      // Stream each moving span once. The transform is affine, so positions
+      // need no perspective divide. Keep the rotation order used by applyQuaternion.
+      for(const {data,from,end} of this.spans) {
+        const {deformed,normals,position,normal}=data
+        const dst=position.array,n=normal.array
+        for(let j=from;j<end;j+=3) {
+          const x=deformed[j],y=deformed[j+1],z=deformed[j+2]
+          dst[j]=m[0]*x+m[4]*y+m[8]*z+m[12]
+          dst[j+1]=m[1]*x+m[5]*y+m[9]*z+m[13]
+          dst[j+2]=m[2]*x+m[6]*y+m[10]*z+m[14]
+          const u=normals[j],v=normals[j+1],r=normals[j+2]
+          const tx=2*(qy*r-qz*v),ty=2*(qz*u-qx*r),tz=2*(qx*v-qy*u)
+          n[j]=u+w*tx+qy*tz-qz*ty
+          n[j+1]=v+w*ty+qz*tx-qx*tz
+          n[j+2]=r+w*tz+qx*ty-qy*tx
+        }
+        markChanged(position,from,end)
+        markChanged(normal,from,end)
       }
-      markChanged(position,from,end)
-      markChanged(normal,from,end)
     }
     this.replace()
   }
@@ -205,12 +222,22 @@ class Section {
   restorePatches(patches:VertexPatch[]) {
     for(const {span:{from,data},values} of patches){
       const {deformed,color,position}=data
+      const transformed=this.failed&&!this.group
+      const dst=position.array,rgb=color.array
       for(let k=0;k<values.length;k+=7) {
         const j=from+values[k]
-        a.fromArray(values,k+1).toArray(deformed,j)
-        if(this.failed&&!this.group)a.applyMatrix4(this.matrix)
-        a.toArray(position.array,j)
-        b.fromArray(values,k+4).toArray(color.array,j)
+        deformed[j]=values[k+1]
+        deformed[j+1]=values[k+2]
+        deformed[j+2]=values[k+3]
+        if(transformed)a.fromArray(deformed,j).applyMatrix4(this.matrix).toArray(dst,j)
+        else {
+          dst[j]=deformed[j]
+          dst[j+1]=deformed[j+1]
+          dst[j+2]=deformed[j+2]
+        }
+        rgb[j]=values[k+4]
+        rgb[j+1]=values[k+5]
+        rgb[j+2]=values[k+6]
       }
       const begin=from+values[0],end=from+values[values.length-7]+3
       markChanged(position,begin,end)
@@ -252,12 +279,18 @@ class Section {
     for(const span of near) {
       const {from,end,data}=span
       const {deformed,initial,color,position}=data
-      const previous:number[]=[]
+      let used=0
       for(let j=from;j<end;j+=3) {
         a.fromArray(deformed,j)
         const d2=a.distanceToSquared(p)
         if(d2>=radius*radius)continue
-        previous.push(j-from,a.x,a.y,a.z,color.array[j],color.array[j+1],color.array[j+2])
+        scratch[used++]=j-from
+        scratch[used++]=a.x
+        scratch[used++]=a.y
+        scratch[used++]=a.z
+        scratch[used++]=color.array[j]
+        scratch[used++]=color.array[j+1]
+        scratch[used++]=color.array[j+2]
         const s=1-d2/(radius*radius)
         b.fromArray(initial,j)
         if(road && b.y>=-.012 && b.y<.163 && this.spec.role==='fixed') {
@@ -273,9 +306,9 @@ class Section {
         color.array[j+1]*=soot
         color.array[j+2]*=soot
       }
-      if(previous.length) {
+      if(used) {
         span.dented=true
-        const values=new Float32Array(previous)
+        const values=scratch.slice(0,used)
         patches.push({span,values})
         change.bytes+=values.byteLength+96
         const start=from+values[0],stop=from+values[values.length-7]+3
@@ -341,8 +374,8 @@ export class Damage {
     const data=new Storage(mesh)
     for(const range of ranges) {
       const part=range.part
-      for(let from=range.from;from<range.end;from+=768) {
-        const end=Math.min(range.end,from+768)
+      for(let from=range.from;from<range.end;from+=spanSize) {
+        const end=Math.min(range.end,from+spanSize)
         const box=new Box3()
         for(let j=from;j<end;j+=3) box.expandByPoint(a.fromArray(data.initial,j))
         part.spans.push({from,end,box,data})

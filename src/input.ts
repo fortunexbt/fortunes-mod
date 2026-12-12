@@ -4,6 +4,7 @@ import type { Play } from './play'
 import { clamp } from './sim/kit'
 import { tools } from './sim/hand'
 import { icon } from './ui/icons'
+import { controlAction } from './sim/circuit'
 import { device } from './sim/chaos'
 import { controlSeat } from './sim/driver'
 import { driveable } from './sim/catalog'
@@ -98,7 +99,7 @@ export class Input {
     canvas.addEventListener('wheel',e=>{
       if(this.a.screen==='game'){
         e.preventDefault()
-        if(!e.deltaY||this.a.scene.timeline.active)return
+        if(!e.deltaY||this.a.scene.timeline.active||this.a.scene.courses.active)return
         const h=this.a.scene.hand,now=performance.now()
         if(!(h.held||h.stamp)&&now-this.lastWheel<75)return
         this.lastWheel=now
@@ -106,6 +107,7 @@ export class Input {
         else this.cycle(Math.sign(e.deltaY))
         this.a.hud.notifyTool()
       }else if(this.a.screen==='photo'){
+        if(this.a.director&&this.a.director.camera!=='free'||this.a.director?.printing)return
         const p=this.a.runtime.rig.photo
         p.lens=clamp(p.lens+2*Math.sign(e.deltaY),21,106)
         this.a.paint()
@@ -150,6 +152,7 @@ export class Input {
   private blur(){
     this.reset()
     if(this.a.screen==='game')this.a.open('pause')
+    if(this.a.screen==='arcade')this.a.arcade?.pause(true)
   }
   private down(e:KeyboardEvent){
     const a=this.a
@@ -159,12 +162,25 @@ export class Input {
       if(!e.repeat&&!(a.screen==='pause'&&performance.now()-a.changed<170))a.back()
       return
     }
-    if(e.target instanceof HTMLInputElement&&['search','text'].includes(e.target.type))return
+    if(a.director?.printing)return
+    if(e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement&&['search','text'].includes(e.target.type))return
+    if(a.screen==='photo'&&e.target instanceof HTMLInputElement&&e.target.type==='range'&&e.code.startsWith('Arrow'))return
+    if(a.screen==='photo'&&e.target instanceof HTMLButtonElement&&e.code==='Enter')return
     if(e.repeat){
       if(a.screen==='game'||a.screen==='photo')e.preventDefault()
       return
     }
     if(a.screen==='loading')return
+    if(a.screen==='arcade'&&a.arcade){
+      if(e.code==='KeyP'){e.preventDefault();a.arcade.pause(!a.arcade.paused);return}
+      if(e.target instanceof HTMLButtonElement&&e.code==='Enter')return
+      if(moveKeys.has(e.code)||e.code==='Enter'){
+        e.preventDefault()
+        this.keys.add(e.code)
+        if(e.code==='Space'||e.code==='Enter')a.arcade.action()
+      }
+      return
+    }
     if(a.screen==='inventory'&&e.code==='KeyQ'||a.screen==='workshop'&&e.code==='KeyY'||a.screen==='map'&&e.code==='KeyM'||a.screen==='guide'&&e.code==='F1'){
       e.preventDefault()
       a.back()
@@ -197,11 +213,30 @@ export class Input {
       if(code==='KeyP')a.back()
       else if(code==='F2')a.command('snap')
       else if(code==='KeyU')a.command('fold')
+      else if(code==='Enter')a.command(a.director?'reel-play':'review')
+      else if(code==='KeyI')a.command('reel-in')
+      else if(code==='KeyO')a.command('reel-out')
       else this.keys.add(code)
       return
     }
     if(a.screen!=='game')return
     const {trials,hand,player,timeline}=a.scene
+    if(a.scene.courses.active){
+      const {draft,run}=a.scene.courses
+      if(draft){
+        if(code==='KeyE')return a.command('add-gate')
+        if(code==='Backspace')return a.command('remove-gate')
+        if(code==='Enter'||code==='KeyQ')return a.command('finish-course')
+      }
+      if(run&&code==='KeyN')return a.command('retry')
+      if(code==='KeyV')return a.command('cockpit')
+      if(code==='KeyL')return a.command('flashlight')
+      if(code==='KeyP')return a.command('photo')
+      if(code==='F2')return a.command('snap')
+      if(code==='Backquote')return a.command('pause')
+      if(moveKeys.has(code)||code==='KeyG'||player.fleet.current?.p.fork&&code==='KeyF')this.keys.add(code)
+      return
+    }
     if(timeline.active&&code!=='KeyZ')return
     if(code==='KeyZ'){
       if(trials.current){a.note('Finish the test to rewind your sandbox');return}
@@ -212,8 +247,8 @@ export class Input {
     if(code==='Tab'&&!this.keys.has(code))this.slowBeforeTab=a.runtime.slow
     this.keys.add(code)
     if(moveKeys.has(code)||code==='KeyE'||code==='KeyF'||code==='KeyH')trials.go()
-    if(/^Digit[1-9]$/.test(code)){
-      a.command('tool',String(Number(code.slice(-1))-1))
+    if(/^Digit[0-9]$/.test(code)){
+      a.command('tool',String((Number(code.slice(-1))+9)%10))
     }else if(hand.stamp&&(code==='KeyG'||code==='KeyE')){
       hand.snap=!hand.snap
       hand.target()
@@ -222,7 +257,7 @@ export class Input {
       if(player.tumbling){a.command('stunt');return}
       player.view(1)
       hand.target()
-      hand.interact()
+      if(!a.playCabinet())hand.interact()
     }else if(code==='KeyF'&&!player.tumbling&&!player.fleet.current?.p.fork){
       hand.target()
       hand.launch()
@@ -244,6 +279,7 @@ export class Input {
   }
 
   private look(dx:number,dy:number){
+    if(this.a.director&&(this.a.director.camera!=='free'||this.a.director.printing))return
     if(!Number.isFinite(dx)||!Number.isFinite(dy)||Math.abs(dx)+Math.abs(dy)>4000)return
     const {a}=this
     const h=a.scene.hand
@@ -258,6 +294,10 @@ export class Input {
     if(a.screen!=='game')return
     const {timeline,player,trials,hand}=a.scene
     if(timeline.active)return
+    if(a.scene.courses.active){
+      if(a.scene.courses.draft)a.command(alt?'remove-gate':'add-gate')
+      return
+    }
     player.view(1)
     trials.go()
     hand.primary(alt,this.keys.has('ShiftLeft')||this.keys.has('ShiftRight'))
@@ -358,7 +398,9 @@ export class Input {
     const seat=target&&controlSeat(a.scene.bay,target)
     const person=target?.spec.human?hand.personAction(target):''
     const repair=this.repairLabel()
-    const state=[player.tumbling,ride,seat,hand.snap,!!hand.hover?.piece,player.fleet.current?.machine?.lift,stamp,Boolean(hand.held),id,fly,trial?.id,photo,target?.spec.item,target?.powered,person,repair].join(':')
+    const session=a.scene.courses
+    const cabinet=a.cabinet
+    const state=[cabinet,!!session.draft,!!session.run,player.tumbling,ride,seat,hand.snap,!!hand.hover?.piece,player.fleet.current?.machine?.lift,stamp,Boolean(hand.held),id,fly,trial?.id,photo,target?.spec.item,target?.powered,!!hand.pin,person,repair].join(':')
     if(state===this.lastPad)return
     this.lastPad=state
     this.pad.classList.toggle('photo-pad',photo)
@@ -370,12 +412,18 @@ export class Input {
       element.dataset.touch=cmd
       element.setAttribute('aria-label',caption)
     }
-    const lift=ride==='forklift',jet=ride==='jet'||player.fleet.current?.machine?.lift
-    const interact=ride?'Exit':!target?'Use':driveable(target.spec.item)||seat?'Drive':
+    if(photo){
+      set('Space','Up','flight')
+      set('ControlLeft','Down','prev')
+      return
+    }
+    const lift=ride==='forklift',jet=ride==='jet'||ride==='avion'||player.fleet.current?.machine?.lift
+    const interact=cabinet?'Play':ride?'Exit':!target?'Use':driveable(target.spec.item)||seat?'Drive':
+      target.spec.item==='bayLeaf'?target.powered?'Close':'Open':
       device(target.spec.item)?target.powered?'Cancel':'Start':target.spec.human?person:
       target.spec.item==='printer'?'Print':target.spec.item==='toilet'?'Flush':target.spec.item==='football'?'Kick':
-      target.spec.item==='billiards'?target.powered?'Break':'Rack':target.spec.item==='vending'?'Soda':'Use'
-    const verbs={lift:['Grab','Pin'],pulse:['Charge','Pull'],weld:['Join','Cut'],cable:['Tie','Spring'],axle:['Axle','Cut'],paint:['Paint','Color'],erase:['Erase','Group'],pose:['Face +','Face −'],arc:['Fire','Mode']}
+      target.spec.item==='billiards'?target.powered?'Break':'Rack':target.spec.item==='vending'?'Soda':controlAction(target)??'Use'
+    const verbs={lift:['Grab','Pin'],pulse:['Charge','Pull'],weld:['Join','Cut'],cable:['Tie','Spring'],axle:['Axle','Cut'],paint:['Paint','Color'],erase:['Erase','Group'],pose:['Face +','Face −'],arc:['Fire','Mode'],wire:[hand.pin?'To':'Link',hand.pin?'Cancel':'Cut']}
     const [main,alt]=verbs[id]
     set('primary',ride?'View':stamp?'Place':hand.held?'Hold':main,ride?'camera':stamp?'cube':id,ride?'cockpit':'primary')
     set('alt',ride?jet||lift?'Brake':'Horn':stamp?'Cancel':alt,ride?jet||lift?'stop':'volume':stamp?'close':'pin',ride?jet||lift?'KeyG':'horn':'alt')
@@ -385,16 +433,25 @@ export class Input {
     if(gridKey)gridKey.dataset.grid=stamp&&hand.snap?'on':'off'
     if(repair)set('KeyR',repair,'wrench','KeyH')
     else set('KeyR',ride?'Right':'Turn','retry')
-    set('Space',photo?'Up':lift?'Raise':jet?'Climb':ride?'Brake':fly?'Up':'Jump','flight')
-    set('ControlLeft',lift?'Lower':ride&&!jet?'':fly||ride||photo?'Down':'Duck','prev')
+    set('Space',lift?'Raise':jet?'Climb':ride?'Brake':fly?'Up':'Jump','flight')
+    set('ControlLeft',lift?'Lower':ride&&!jet?'':fly||ride?'Down':'Duck','prev')
     set('prev',ride?'':stamp||hand.held?'Near':'Tool','prev')
     set('next',ride?'':stamp||hand.held?'Far':'Tool','forward')
     set('flight',trial?'Retry':player.flying?'Walk':'Fly',trial?'retry':'flight',trial?'retry':'flight')
     set('inventory',trial?'Guide':'Spawn',trial?'keyboard':'cube',trial?'guide':'inventory')
     set('map',trial?'Tests':'Map',trial?'tests':'map',trial?'tests':'map')
     set('KeyZ',trial?'':'Rewind','rewind')
-    set('stunt',trial?'':player.tumbling?'Get up':ride?'Eject':'Dive','pose')
+    set('stunt',trial&&trial.id!=='plunge'?'':player.tumbling?'Get up':ride?'Eject':'Dive','pose')
     if(trial?.id==='repair'||ride&&!lift&&!trial)set('KeyF','Repair','wrench','KeyH')
+    if(session.active){
+      const laying=!!session.draft
+      for(const slot of ['KeyZ','prev','next','KeyR','stunt','map','flight','Tab','KeyE'])set(slot,'','')
+      set('primary',laying?'Gate':ride?'View':'',laying?'plus':'camera',laying?'add-gate':'cockpit')
+      set('alt',laying?'Undo':jet||lift?'Brake':'',laying?'back':'stop',laying?'remove-gate':'KeyG')
+      set('inventory',laying?'Finish':'Retry',laying?'tests':'retry',laying?'finish-course':'retry')
+      set('KeyF',lift?'Tip':laying&&(jet||ride)?'View':'',lift?'arrow':'camera',lift?'KeyF':'cockpit')
+      if(laying&&(lift||jet))set('KeyE','Brake','stop','KeyG')
+    }
     if(player.tumbling){
       set('primary','Get up','pose','stunt')
       set('Space','Kick','flight')
@@ -402,7 +459,7 @@ export class Input {
     }
     const placing=!!stamp||!!hand.held
     for(const slot of ['prev','next','KeyR','KeyF','KeyE']){
-      const active=slot==='KeyE'?stamp||target:
+      const active=slot==='KeyE'?stamp||target||cabinet:
         placing||ride||slot==='KeyR'&&repair||slot==='KeyF'&&(hand.hover?.piece||trial?.id==='repair')
       this.buttons.get(slot)?.classList.toggle('subtle',!active)
     }
@@ -430,9 +487,16 @@ export class Input {
       const dx=stick(2),dy=stick(3)
       if(dx||dy)this.look(dx*dt*1090,dy*dt*830)
       if(delta(9))a.back()
-      else if(game){
+      else if(game&&a.scene.courses.active){
+        if(a.scene.courses.draft){
+          if(delta(1))a.command('finish-course')
+          if(delta(6))a.command('remove-gate')
+          if(delta(7))a.command('add-gate')
+        }else if(delta(8))a.command('retry')
+        else if(delta(6))a.command('cockpit')
+      }else if(game){
         if(delta(1))a.command(a.scene.trials.current?'guide':'inventory')
-        if((delta(10)&&down(11)||delta(11)&&down(10))&&!a.scene.trials.current)a.command('stunt')
+        if((delta(10)&&down(11)||delta(11)&&down(10))&&(!a.scene.trials.current||a.scene.trials.current.id==='plunge'))a.command('stunt')
         if(delta(4))this.cycle(-1)
         if(delta(5))this.cycle(1)
         if(a.scene.player.fleet.current){
@@ -483,6 +547,18 @@ export class Input {
       this.gamepadButtons=primary?.buttons.map(b=>b.pressed)??[]
       if(paired)this.partner.ignoreHeld(pads[0])
     }
+    if(a.screen==='arcade'&&a.arcade){
+      const on=(i:number)=>!!primary?.buttons[i]?.pressed
+      const changed=(i:number)=>on(i)&&!this.gamepadButtons[i]
+      if(changed(1)){a.back();return}
+      if(changed(9))a.arcade.pause(!a.arcade.paused)
+      this.gamepadButtons=primary?.buttons.map(b=>b.pressed)??[]
+      const l=this.keys.has('ArrowLeft')||this.keys.has('KeyA')||on(14)
+      const r=this.keys.has('ArrowRight')||this.keys.has('KeyD')||on(15)
+      const x=Number(r)-Number(l)
+      a.arcade.tick(dt,x||primary?.axes[0]||0,on(0)||this.keys.has('Space')||this.keys.has('Enter'))
+      return
+    }
     this.gamepad(dt,primary)
     if(paired&&a.screen==='game')this.partner.update(dt,pads[0])
     if(a.screen!=='game'&&a.screen!=='photo')return
@@ -493,11 +569,12 @@ export class Input {
     c.sprint=!!(k('ShiftLeft')||k('ShiftRight'))
     c.jump=!!k('Space')
     const ride=player.fleet.current?.p
-    c.brake=ride?.fork||ride?.spec.item==='jet'||player.fleet.current?.machine?.lift?!!k('KeyG'):c.jump
+    c.brake=ride?.fork||ride?.spec.item==='jet'||ride?.spec.item==='avion'||player.fleet.current?.machine?.lift?!!k('KeyG'):c.jump
     c.tip=!!(ride?.fork&&k('KeyF'))
     c.down=!!(k('ControlLeft')||k('ControlRight'))
     if(a.screen==='game'&&trials.waiting&&(c.side||c.forward))trials.go()
-    const visible=this.touch&&(!a.noHud&&a.screen==='game'||a.screen==='photo'&&a.folded)
+    if(a.screen==='game'&&a.scene.courses.run?.waiting&&(c.side||c.forward||c.jump||c.down||c.tip))a.scene.courses.run.go()
+    const visible=this.touch&&(!a.noHud&&a.screen==='game'||a.screen==='photo'&&a.folded&&(!a.director||a.director.camera==='free'))
     if(visible!==!this.pad.hidden)this.pad.hidden=!visible
     if(visible)this.labels()
   }

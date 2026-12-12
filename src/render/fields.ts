@@ -5,6 +5,9 @@ import { fromLocal } from '../sim/bay'
 import type { Hand } from '../sim/hand'
 import { clamp, down, right, up, v, vec, } from '../sim/kit'
 import { parts } from '../sim/catalog'
+import type { CourseSession } from '../sim/courseSession'
+import { gateNormal, gateRadius } from '../sim/course'
+import { CourseGhost } from './courseGhost'
 import type { Trials } from '../sim/trials'
 import type { Optics } from './optics'
 import { previewDesign, releaseDesign } from './workshop'
@@ -72,6 +75,27 @@ class Strings {
     }
     this.ball(a,.069,0xff950b)
     this.ball(b,.069,0xff950b)
+  }
+  wire(a:T.Vector3,b:T.Vector3,high:boolean,clock:number){
+    const span=a.distanceTo(b)
+    if(span<.001)return
+    const steps=clamp(Math.ceil(span*1.35),5,16)
+    const sag=Math.min(.24,span*.046,Math.abs(a.y-b.y)*.21+.014)
+    across.set(b.z-a.z,0,a.x-b.x).normalize().multiplyScalar(Math.min(.27,span*.065))
+    const point=(t:number)=>{
+      const factor=4*t*(1-t)
+      this.current.lerpVectors(a,b,t).addScaledVector(across,factor)
+      this.current.y-=factor*sag
+      return this.current
+    }
+    this.previous.copy(a)
+    for(let i=1;i<=steps;i++){
+      this.line(this.previous,point(i/steps),.016,high?0x10ba71:0x26524e)
+      this.previous.copy(this.current)
+    }
+    this.ball(a,.045,0xff963a)
+    this.ball(b,.042,high?0x46fe97:0x1d343b,high)
+    if(high)this.ball(point(clock*3.6/clamp(span,2.1,10)%1),.033,0x68ffa6,true)
   }
   beam(start:T.Vector3,end:T.Vector3,c:number,time:number,intensity=1){
     const length=start.distanceTo(end)
@@ -194,6 +218,7 @@ export class Fields {
   private readonly handModel=createGauntlet()
   private readonly dials=createDials(this.handModel.tip)
   private readonly strings=new Strings()
+  readonly ghost=new CourseGhost()
   private readonly current=gate(false)
   private readonly next=gate(true)
   private readonly stamp=new T.Group()
@@ -203,8 +228,8 @@ export class Fields {
   private readonly aim=new T.Vector3()
   swingX=0
   swingY=0
-  constructor(readonly view:Optics,readonly hand:Hand,readonly trials:Trials,private readonly secondary=false){
-    this.root.add(this.strings.root,this.current,this.next,this.stamp,this.marker,this.grid)
+  constructor(readonly view:Optics,readonly hand:Hand,readonly trials:Trials,private readonly secondary=false,private courses?:CourseSession){
+    this.root.add(this.strings.root,this.ghost.root,this.current,this.next,this.stamp,this.marker,this.grid)
     view.front.add(this.handModel.root)
   }
   set visible(v:boolean){this.handModel.root.visible=v;this.root.visible=v}
@@ -212,6 +237,28 @@ export class Fields {
   private gates(time:number){
     const {current:t,goal,normal:n,score}=this.trials
     this.next.visible=this.current.visible=false
+    if(this.courses?.active){
+      const {run,draft}=this.courses
+      const course=draft??run?.course
+      if(!course)return
+      if(run)this.ghost.draw(run.scoreTime)
+      const i=run?run.score:course.gates.length-1
+      if(!course.gates[i])return
+      this.current.visible=true
+      this.current.position.fromArray(course.gates[i])
+      this.current.scale.setScalar(gateRadius(course))
+      this.current.quaternion.setFromUnitVectors(z,run?.normal??gateNormal(course,i))
+      this.current.rotateZ(time*.27)
+      const j=run?i+1:i-1
+      if(course.gates[j]){
+        this.next.visible=true
+        this.next.position.fromArray(course.gates[j])
+        this.next.scale.copy(this.current.scale)
+        this.next.quaternion.setFromUnitVectors(z,gateNormal(course,j))
+        this.next.rotateZ(-time*.17)
+      }
+      return
+    }
     if(!t||t.id==='demolition'||t.id==='strike')return
     const disk=t.id==='gap'||t.id==='freight'
     this.current.visible=true
@@ -238,7 +285,14 @@ export class Fields {
       if(spec.internal)continue
       const a=fromLocal(bay.pieces.get(spec.a),vec(spec.anchorA)),b=fromLocal(bay.pieces.get(spec.b),vec(spec.anchorB))
       if(spec.type==='cable'||spec.type==='elastic')strings.tie(a,b,spec.length,spec.type==='elastic')
+      else if(spec.type==='wire')strings.wire(a,b,!!bay.pieces.get(spec.a)?.powered,bay.time)
       else strings.ball(a,.069,spec.type==='weld'?0xffad31:0x1bc8af)
+    }
+    if(!this.secondary)for(const [sensor,{start,end}] of bay.circuits.beams){
+      if(start.equals(end))continue
+      const color=sensor.powered?0x2dffb1:0xff2b10
+      strings.line(start,end,.005,color,true)
+      strings.ball(end,.021,color,true)
     }
     if(!this.secondary)for(const shot of bay.chaos.bolts) {
       const hue=[0x7adfef,0xffc35d,0xbb8cff,0xff6038][shot.flavor]

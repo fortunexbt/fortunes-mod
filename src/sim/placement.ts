@@ -6,9 +6,9 @@ import { driveable, type Item, parts } from './catalog'
 import { forward, heading, quat, right, up, v, vec, zero } from './kit'
 import { anatomy } from './people'
 import { shapes } from './solids'
-import type { Hit } from './types'
+import type { Hit, Piece } from './types'
 
-export type Grid = {point:Vector3;normal:Vector3;axis:Vector3}
+export type Grid = {point:Vector3;normal:Vector3;axis:Vector3;support?:Piece}
 export const spacing=.25
 const step=Math.PI/12
 const quarter=Math.PI/2
@@ -91,7 +91,7 @@ export function align(stamp:Stamp,hit?:Hit){
       const distance=delta.dot(tangent)
       point.addScaledVector(tangent,Math.round(distance/spacing)*spacing-distance)
     }
-    grid={point:v(point),normal:v(normal),axis}
+    grid={point:v(point),normal:v(normal),axis,support:piece}
   }else point.divideScalar(spacing).round().multiplyScalar(spacing)
   const base=2*Math.atan2(frame.y,frame.w)
   if(!shape.tilt)frame.copy(heading(base))

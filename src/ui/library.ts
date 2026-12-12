@@ -92,7 +92,7 @@ export function library(a:Play){
           `<button data-cmd="emitter" data-value="${i}" style="--signal:${hex(e.color)}" title="${e.description}">${icon('arc')}${e.name}</button>`).join('')}</div>
       </div>
     </div>
-    <nav class="rack" aria-label="Select tool">${tools.map((t,i)=>`<button data-cmd="tool" data-value="${i}" class="${i===hand.active?'selected':''}" title="${esc(t.description)}"><small>${i+1}</small>${icon(t.id)} <span>${t.label}</span></button>`).join('')}</nav>
+    <nav class="rack" aria-label="Select tool">${tools.map((t,i)=>`<button data-cmd="tool" data-value="${i}" class="${i===hand.active?'selected':''}" title="${esc(t.description)}"><small>${(i+1)%10}</small>${icon(t.id)} <span>${t.label}</span></button>`).join('')}</nav>
     <footer class="sheet-foot tip">${key('Click')} Place ${key('Shift')} Place several ${key('F')} Fix to world ${key('R')} Rotate ${key('G')} Grid</footer>
   </section></div>`
 }

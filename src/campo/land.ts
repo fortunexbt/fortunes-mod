@@ -89,6 +89,14 @@ export function paintSite(c:Canvas,map:boolean) {
   box(basinX,-103,68,95,'#8fb1a5')
   box(basinX,-103,55,80,'#518c91')
   box(-85,-314,91,37,'#ba9e70')
+  // A mown strip, chalked threshold and worn wheel tracks for the mail service.
+  box(-24,109,15,48,'#d7c7714f')
+  for(const s of [-1,1]){
+    box(-24+s*.955,102,.46,35,'#68492348')
+    for(let i=0;i<4;i++)box(-24+s*(1.85+1.23*i),124,.72,4.7,paint)
+    for(let i=0;i<5;i++)box(-24+s*7.42,89+i*10,.42,4,paint)
+  }
+  if(!map)letter(c,'17',-26.66,108,5.32,5.21,paint)
   // Only painted reception rings occupy the clear high-speed landing zone.
   for(const r of [33,23,12]) {
     c.beginPath()

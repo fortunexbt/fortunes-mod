@@ -33,6 +33,7 @@ export const sites:Site[]=[
   {name:'Discesa',pos:[basinX,top+.92,139],yaw:0,pitch:-.177,short:'No snow required',kind:'Downhill · Bowl'},
   {name:'La Vasca',pos:[113,.92,-51],yaw:-.49,pitch:-.085,short:'Proof of buoyancy',kind:'Basin · Diving board'},
   {name:'Radio Campo',pos:[53,.92,-53],yaw:0,pitch:.242,short:'Off the air',kind:'Relay · Control room'},
+  {name:'Air mail',pos:[-29.95,.92,120.52],yaw:-.921,pitch:-.049,short:'Posta Lenta',kind:'Mail biplane · Grass strip'},
 ]
 
 // Distance from the centre of the asphalt ribbon. The straights are flat

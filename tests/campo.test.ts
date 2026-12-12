@@ -64,12 +64,13 @@ test('Campo Volo · driving, swimming and demolition',async t=>{
     assert.ok(bay.pieces.size>=500&&bay.pieces.size<=670)
     const groups=new Set([...bay.pieces.values()].map(q=>q.spec.group))
     for(const group of groups)if(group)assert.deepEqual(bay.loads.unstable(group,bay.pieces),[],group)
-    assert.equal(area.sites.length,8)
+    assert.equal(area.sites.length,9)
     for(const {pos:[x,y,z],name} of area.sites)assert.ok(Math.abs(elevation(x,z,y+1.5)-y+.92)<.013,name)
     assert.equal(area.chart().width,1024)
     assert.equal(area.chart().height,1024)
     assert.equal(area.props.filter(q=>q.item==='wagon').length,3)
     assert.equal(area.props.filter(q=>q.item==='buggy').length,3)
+    assert.equal(area.props.filter(q=>q.item==='avion').length,1)
     assert.ok(area.props.length<=60)
     let meshes=0,triangles=0
     area.root.traverse(m=>{

@@ -10,7 +10,7 @@ export interface Surface {
   // local Y axis is vertical. Angles are radians, Three Euler XYZ order.
   box(size: XYZ, center: XYZ, rotation?: XYZ, grip?: number): undefined | ((center?:XYZ, rotation?:XYZ) => void)
   cylinder(radius: number, height: number, center: XYZ, rotation?: XYZ, grip?: number): undefined | ((center?:XYZ, rotation?:XYZ) => void)
-  movingBoxes?(boxes:{size:XYZ,center:XYZ,rotation?:XYZ}[],grip?:number):(center:XYZ,rotation:XYZ)=>void
+  movingBoxes?(boxes:{size:XYZ,center:XYZ,rotation?:XYZ}[],grip?:number,kind?:'tread'):(center:XYZ,rotation:XYZ)=>void
   movingMesh?(vertices:Float32Array,indices:Uint32Array,grip?:number):(position:XYZ,rotation:XYZ)=>void
   // Vertex triples in WORLD space, counter-clockwise front faces. Solid triangle meshes.
   mesh(vertices: Float32Array, indices: Uint32Array, grip?: number): undefined | ((vertices?: Float32Array, indices?: Uint32Array) => void)

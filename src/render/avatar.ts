@@ -1,13 +1,20 @@
 import { Group, Quaternion, Vector3 } from 'three'
+import { avionSeat } from '../objects/avionFrame'
+import { launchSeat } from '../objects/launch'
 import { humanPart, setExpression } from '../people'
+import { driveable, type Item } from '../sim/catalog'
+import type { Explorer } from '../sim/explorer'
 import type { Hand } from '../sim/hand'
-import { clamp, heading, vec } from '../sim/kit'
+import { clamp, heading, vec, zero } from '../sim/kit'
 import { type Bone, centers, jointPosition, type Person, pivots, skeleton, paired } from '../sim/people'
-import type { Ride } from '../sim/vehicles'
 
-const seatOffset=(ride:Ride,offset:Vector3)=>{
-  switch(ride.p.spec.item){
+type Stance=Pick<Explorer,'pitch'|'yaw'|'lean'|'velocity'|'swimming'|'flying'|'grounded'|'stride'|'verticalOffset'>
+
+const seatOffset=(item:Item,offset:Vector3)=>{
+  switch(item){
     case 'forklift':return offset.set(-.018,.503,.163)
+    case 'avion':return offset.set(...avionSeat)
+    case 'launch':return offset.set(...launchSeat)
     case 'wagon':return offset.set(-.386,-.07,-.009)
     case 'chair':return offset.set(0,.098,-.034)
     case 'cart':return offset.set(0,.37,.31)
@@ -65,12 +72,35 @@ export class Avatar{
     this.dress(job,tint)
     const {player}=hand
     const selected=player.fleet.current
+    const ride=selected?.p.body.isValid()?selected:undefined
+    const arm=!!(hand.held||hand.pin||hand.stamp||hand.firing||hand.charge>=0||hand.beam||player.grapple)
+    if(ride){
+      const {p}=ride
+      this.root.quaternion.copy(p.prevRot).slerp(this.orientation.copy(p.body.rotation()),alpha)
+      this.root.position.copy(p.previous).lerp(p.body.translation(),alpha)
+    }else this.root.position.copy(player.previous).lerp(player.position,alpha)
+    this.pose(player,time,arm,ride?.p.spec.item,ride?.p.spec.item==='avion'?-ride.steer*.72:ride?.steer,ride?.boosting,ride?.yaw)
+    this.palm.set(0,-.183,0)
+    this.part('palm').localToWorld(this.palm)
+  }
+
+  // A replay drives the same joints in local space, with no live physics bodies.
+  replay(job:Person,item?:Item,velocity=zero,stride=0){
+    this.dress(job)
+    this.root.visible=true
+    this.root.position.setScalar(0)
+    this.root.quaternion.identity()
+    this.pose({pitch:0,yaw:0,lean:0,velocity,swimming:false,flying:false,grounded:Math.abs(velocity.y)<2,stride,verticalOffset:0},0,false,item)
+    this.root.updateMatrixWorld()
+  }
+  get segments(){return Array.from(this.body.values(),joint=>joint.children[0])}
+
+  private pose(player:Stance,time:number,arm:boolean,item?:Item,steering=0,boosting=false,yaw=0){
     const speed=player.velocity.length()
     const hips=this.part('hips'),chest=this.part('chest'),head=this.part('head')
     const breath=Math.sin(time*2.15)*.011
     const spin=Math.sin(time*3.47)*.009
-    const ride=selected?.p.body.isValid()?selected:undefined
-    const steering=ride?.steer??0
+    const atHelm=item==='launch'||item==='avion',machine=item&&!driveable(item)
     const lift=player.swimming||player.flying
     const crouch=clamp(-player.verticalOffset/.48,0,1)
     const walking=clamp(speed/4.7,0,1)
@@ -78,24 +108,19 @@ export class Avatar{
     const stride=player.grounded&&!lift?walking:0
     const airborne=!lift&&!player.grounded
     const moving=lift?Math.sin(time*4):Math.sin(phase)
-    const arm=!!(hand.held||hand.pin||hand.stamp||hand.firing||hand.charge>=0||hand.beam||player.grapple)
     this.feet.copy(player.velocity).applyQuaternion(heading(-player.yaw))
     const swing=moving*stride
     const headingSign=this.feet.z>.07?-1:1
-    if(ride){
-      const {p}=ride
-      this.root.quaternion.copy(p.prevRot).slerp(this.orientation.copy(p.body.rotation()),alpha)
-      this.root.position.copy(p.previous).lerp(p.body.translation(),alpha)
-      seatOffset(ride,this.offset)
+    if(item){
+      seatOffset(item,this.offset)
       this.root.position.add(this.offset.applyQuaternion(this.root.quaternion))
-      const scale=ride.machine?1:p.spec.item==='forklift'?.93:p.spec.item==='wagon'?.83:.79
+      const scale=machine?1:item==='forklift'?.93:atHelm?.86:item==='wagon'?.83:.79
       this.root.scale.setScalar(scale)
-      const look=Math.atan2(Math.sin(player.yaw-ride.yaw),Math.cos(player.yaw-ride.yaw))
+      const look=Math.atan2(Math.sin(player.yaw-yaw),Math.cos(player.yaw-yaw))
       hips.rotation.set(0,0,0)
-      chest.rotation.set(-.084+breath-(ride.boosting?.129:0),-.088*steering,-.094*steering)
+      chest.rotation.set(-.084+breath-(boosting?(atHelm?.044:.129):0),-.088*steering,-.094*steering)
       head.rotation.set(.05+.18*player.pitch-breath,clamp(look,-1.23,1.23)-steering*.16,steering*.044)
     }else{
-      this.root.position.copy(player.previous).lerp(player.position,alpha)
       this.root.position.y+=.067-crouch*.371+Math.cos(phase*2)*stride*.034
       this.root.quaternion.copy(heading(player.yaw,lift?player.pitch:0,player.lean*.36))
       this.root.scale.setScalar(1)
@@ -107,13 +132,13 @@ export class Avatar{
     for(const s of [-1,1]){
       const thigh=this.part('thigh',s),calf=this.part('calf',s),shoe=this.part('shoe',s)
       const upper=this.part('upper',s),elbow=this.part('elbow',s),palm=this.part('palm',s)
-      if(ride){
-        const reach=ride.machine ? .99 : .67
+      if(item){
+        const reach=machine ? .99 : .67
         thigh.rotation.set(1.43,0,s*.14)
-        calf.rotation.set(ride.machine?-1.28:-.98,0,0)
-        shoe.rotation.set(ride.machine?-.15:-.36,0,0)
-        upper.rotation.set(reach+steering*s*.22,-s*.098,s*.091)
-        elbow.rotation.set(.99-steering*s*.094,s*.21,-s*.27)
+        calf.rotation.set(machine?-1.28:-.98,0,0)
+        shoe.rotation.set(machine?-.15:-.36,0,0)
+        upper.rotation.set(reach+steering*s*.22,-s*.098,atHelm?s*.046-steering*.17:s*.091)
+        elbow.rotation.set(.99-steering*s*.094,s*.21,-s*(atHelm?.415:.27))
         palm.rotation.set(-.04,s*.51,s*.14)
       }else{
         const forward=clamp(-this.feet.z/5,-1,1)
@@ -129,7 +154,5 @@ export class Avatar{
         palm.rotation.set(-.072,0,0)
       }
     }
-    this.palm.set(0,-.183,0)
-    this.part('palm').localToWorld(this.palm)
   }
 }

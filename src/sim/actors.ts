@@ -1,3 +1,4 @@
+import { type Gesture, gestureLabel, gestures, rehearse } from './gestures'
 import { limitSocket } from './anatomy'
 import { Quaternion, Vector3 } from 'three'
 import type { Bay } from './bay'
@@ -79,6 +80,25 @@ export class Actors {
     const head=people.find(p=>p.spec.human?.bone==='head')
     if(head)this.bay.effect('squeak',v(head.body.translation()),.62,up,head)
     return wasFloppy?'Back on duty':follow.powered?'Following you':'Waiting here'
+  }
+  gesture(part:Piece){
+    const actor=part.spec.human?.actor
+    return actor&&this.bay.pieces.get(part.spec.id)===part?this.bay.pieces.get(actor)?.spec.human?.gesture:undefined
+  }
+  setGesture(part:Piece,value?:Gesture){
+    if(!part.spec.human||this.bay.pieces.get(part.spec.id)!==part)return 'Aim at a member of staff'
+    const hips=this.bay.pieces.get(part.spec.human.actor)
+    if(hips?.spec.human?.bone!=='hips'||this.action(part)==='Revive')return 'Repair this ragdoll first'
+    if(value!==undefined){
+      if(!gestures.includes(value))return 'Unknown stage direction'
+      if(playerParts(this.bay,part).some(p=>p.body.isFixed()))return 'Release pinned limbs first'
+      if(!hips.powered)return 'Stand the actor up first'
+    }
+    const human={...hips.spec.human}
+    if(value)human.gesture=value
+    else delete human.gesture
+    hips.spec={...hips.spec,human}
+    return `${roleLabel(part)} · ${gestureLabel(value)}`
   }
   setFace(part:Piece,increment:number){
     const head=playerParts(this.bay,part).find(p=>p.spec.human?.bone==='head')
@@ -237,6 +257,10 @@ export class Actors {
     const base=pos.clone()
     base.y=ground.point.y+.946+.014*walking*Math.abs(Math.sin(t*8))
     const cycle=t*8
+    const cue=hips.spec.human?.gesture
+    const lookUp=clamp(Math.atan2(gaze.y-.73,dist),-.48,.45)
+    const turn=dist<8?clamp(Math.atan2(Math.sin(look-facing),Math.cos(look-facing)),-.71,.71):0
+    const pose=cue&&rehearse(cue,this.bay.time,walking,lookUp,turn)
     for(const p of parts){
       if(!p.spec.human)continue
       const {bone,side}=p.spec.human
@@ -250,8 +274,8 @@ export class Actors {
         case 'hips':yaw=swing*.06;break
         case 'chest':pitch=-walking*.09;target.z+=walking*.034;roll=idle;break
         case 'head':
-          pitch=clamp(Math.atan2(gaze.y-.73,dist),-.48,.45)+idle
-          if(dist<8)yaw=clamp(Math.atan2(Math.sin(look-facing),Math.cos(look-facing)),-.71,.71)
+          pitch=lookUp+idle
+          yaw=turn
           roll=idle*1.86
           target.z+=walking*.07
           break
@@ -262,7 +286,14 @@ export class Actors {
         case 'calf':pitch=swing*.42-step*.59;target.z-=swing*.28+step*.061;target.y+=step*.062;break
         case 'shoe':pitch=swing*.18-step*.27;target.z-=swing*.36;target.y+=step*.154+(1-Math.cos(swing))*.15;break
       }
-      const rot=heading(yaw,pitch,roll).premultiply(q)
+      const rot=heading(yaw,pitch,roll)
+      const mark=pose?.(bone,side)
+      if(mark){
+        const weight=bone==='calf'||bone==='thigh'?1-walking:1
+        target.lerp(mark.point,weight)
+        rot.slerp(mark.rotation,weight)
+      }
+      rot.premultiply(q)
       target.applyQuaternion(q).add(base)
       steer(p,target,velocity,rot)
     }

@@ -1,10 +1,10 @@
 import type { XYZ } from '../world-contract'
 
-export const categories = ['Rides','People','Chaos','Junk','Machinery','Materials','Salvage','Assemblies','Oddities'] as const
+export const categories = ['Rides','People','Chaos','Junk','Machinery','Construction','Materials','Salvage','Assemblies','Controls','Oddities'] as const
 export type Category = typeof categories[number]
 export type Matter = 'steel'|'concrete'|'brick'|'wood'|'glass'|'rubber'|'cloth'|'plastic'|'foam'
 export type Building = 'steel'|'concrete'|'brick'|'wood'|'glass'
-export type Shape = 'box'|'ball'|'cylinder'|'tire'|'buggy'|'wagon'|'forklift'|'pallet'|'jet'|'duck'|'couch'|'chair'|'toilet'|'bin'|'stop'|'desk'|'capsule'|'cone'|'wedge'|'debris'
+export type Shape = 'box'|'ball'|'cylinder'|'tire'|'buggy'|'wagon'|'launch'|'avion'|'forklift'|'pallet'|'jet'|'duck'|'couch'|'chair'|'toilet'|'bin'|'stop'|'desk'|'capsule'|'cone'|'wedge'|'debris'
 export type Part = {
   label: string
   category: Category
@@ -23,7 +23,15 @@ export const parts = {
   buggy: part('Rides','Stunt buggy','Long-travel suspension and an overdrive motor. Press E to drive.',[2.34,1.58,3.6],680,'steel',{shape:'buggy'}),
   wagon: part('Rides','Family estate','Three suitcases, four doors and a taxi meter. Press E to drive.',[1.87,1.93,4.52],1320,'steel',{shape:'wagon'}),
   forklift: part('Rides','Forklift','Rear steer. Space raises, Ctrl lowers and F tips the forks.',[1.5,2.52,4.11],2480,'steel',{shape:'forklift'}),
+  launch: part('Rides','Harbor launch','The wave inspector is on lunch break. E to pilot, Shift to hurry, Space to brake.',[2.14,2.16,5.5],690,'plastic',{shape:'launch'}),
+  avion: part('Rides','Mail biplane','Posta Lenta, flight 17. Hold W to take off. Space climbs, Ctrl descends and S brakes.',[9.66,3.18,7.1],735,'wood',{shape:'avion',bounce:.026}),
   jet: part('Rides','Fan skimmer','Twin electric fans. Hold Space to climb or Ctrl to descend.',[3.4,1.35,3.8],335,'steel',{shape:'jet'}),
+  camera: part('Controls','Studio camera','Sends a live view to any television on its channel. Press E to tune. The newest camera wins.',[.38,.46,.70],5.3,'steel',{strength:277}),
+  television: part('Controls','Portable television','Eight channels. E changes station. Wire a switch to the set to save electricity.',[.80,.616,.60],17.6,'plastic',{strength:248}),
+  switchbox: part('Controls','Rocker switch','Use Wire to connect it to a machine. Press E to turn the whole circuit on or off.',[.46,.226,.58],3.7,'steel',{strength:308}),
+  pressurePad: part('Controls','Pressure pad','Walk, drop cargo or drive over the striped plate. E reverses the action.',[1.64,.144,1.64],46,'steel',{strength:1650}),
+  timer: part('Controls','Interval timer','Repeats a pulse. E changes the interval. Wire a switch or sensor to it to control when it runs.',[.54,.422,.48],6.9,'steel',{strength:280}),
+  photocell: part('Controls','Beam sensor','Responds when you cross the red line. E changes how far it reaches.',[.356,.449,.398],4.6,'steel',{strength:217}),
   puck: part('Chaos','Late fee','A very loud desk bell. E starts the countdown.',[.49,.28,.49],6,'steel',{shape:'cylinder'}),
   flux: part('Chaos','Gravity bomb','Folds loose objects into a tight knot. E to start.',[.99,.99,.99],24,'steel',{shape:'ball'}),
   shock: part('Chaos','Pressure drum','An industrial shockwave in a battered can. E to start.',[1.26,1.66,1.26],94,'steel',{shape:'cylinder'}),
@@ -43,6 +51,10 @@ export const parts = {
   printer: part('Junk','Photocopier','The machine that started it all. Press E to print.',[.811,1.131,.721],78,'plastic',{strength:860}),
   desk: part('Junk','Office desk','Veneer top, steel legs, three drawers stuck shut.',[1.74,.784,.814],47,'wood',{shape:'desk',strength:950}),
   melon: part('Junk','Watermelon','A field test for the laws of motion.',[.358,.334,.358],5.3,'foam',{shape:'ball',strength:20}),
+  broadcast: part('Assemblies','Public access','A camera and a television welded to the same desk. Walk in front and wave.',[1.74,1.4,.814],69.9,'wood'),
+  overtime: part('Assemblies','Overtime','Flip the desk switch. Every two seconds, this department produces another urgent report.',[1.74,1.21,.814],69.8,'wood'),
+  refills: part('Assemblies','Free refills','Step onto the pressure pad for a cold can. Step off before taking another.',[2.25,1.91,2.95],219,'steel'),
+  chime: part('Assemblies','Piano crossing','Walk through the red line. A piano and an amber light announce your arrival.',[3.91,1.79,2.15],176.8,'wood'),
   boardroom: part('Assemblies','Middle management','A swivel chair, four live axles and nowhere important to be. Press E on the chair.',[2.82,1.93,3.2],146,'steel'),
   airchair: part('Assemblies','Corporate ladder','A chair on a balloon platform. Press E on the cushion, then Space to take off.',[3.8,5,4],98,'steel'),
   couchsurf: part('Assemblies','Sofa express','An overstuffed two-seater on a powered skid. Press E on the cushions.',[2.45,1.28,3.2],172,'steel'),
@@ -72,6 +84,19 @@ export const parts = {
   bowling: part('Oddities','Wrecking ball','One solid steel sphere. Try a pendulum swing.',[1.32,1.32,1.32],430,'steel',{shape:'ball',bounce:.11}),
   pendulum: part('Oddities','Pendulum','Hardened steel.',[1.32,1.32,1.32],430,'steel',{shape:'ball',bounce:.986,hidden:true}),
   pin: part('Oddities','Bowling pin','Weighted at the base for a spectacular strike.',[.53,1.48,.53],7,'plastic',{shape:'capsule'}),
+  signalBox: part('Construction','The signal box','A glazed lookout with a balcony and four load-bearing columns. Try taking the legs out.',[6,6,7],2468,'steel'),
+  bayFloor: part('Construction','Works floor','A four-metre deck. Snap columns to the corners and lay the next floor on top.',[4,.25,4],305,'wood',{strength:1430}),
+  bayWall: part('Construction','Factory wall','Three metres of brick infill between columns. G snaps and welds to other building parts.',[3,2.75,.25],214,'brick',{strength:912}),
+  bayWindow: part('Construction','Steel casement','A brick sill, a steel mullion and two panes of glass that break separately.',[3,2.75,.25],145,'brick',{strength:770}),
+  bayDoor: part('Construction','Swing door','A steel door on a working hinge. Aim at the door and press E to open or close it.',[3,2.75,.25],165,'steel'),
+  bayArch: part('Construction','Open doorway','A brick surround with a clear passage a metre and a half wide.',[3,2.75,.25],138,'brick',{strength:755}),
+  bayStairs: part('Construction','Fire escape','Climb three metres in a four-metre run. The high end faces away from you.',[2,4,4],147,'steel',{strength:1570}),
+  bayLanding: part('Construction','Landing','A square two-metre balcony. Add a guardrail or another flight of stairs.',[2,.25,2],84,'wood',{strength:840}),
+  bayPost: part('Construction','Riveted column','A load-bearing steel post. With a floor on top, each storey rises three metres.',[.5,2.75,.5],93,'steel',{strength:950}),
+  bayBeam: part('Construction','Lintel','A three-metre girder. Fits between the columns of a four-metre deck.',[3,.25,.5],57,'steel',{strength:819}),
+  bayRail: part('Construction','Guardrail','A waist-high barrier for a landing, balcony or loading dock.',[1.75,1,.25],28,'steel',{strength:412}),
+  bayLeaf: part('Construction','Steel door','Press E to swing the door.',[1.46,2.19,.19],27,'steel',{strength:495,hidden:true}),
+  bayGlass: part('Construction','Window glass','',[1.14,1.48,.06],11,'glass',{strength:53,hidden:true}),
   cube: part('Materials','Build block','A one-metre cube. A solid start for any machine.',[1,1,1],36,'plastic'),
   plank: part('Materials','Scaffold plank','Light timber for a bridge, a ramp or a raft.',[.6,.17,3.5],18,'wood',{strength:500}),
   beam: part('Materials','Steel beam','Structural steel for frames and swinging arms.',[.3,.3,3],53,'steel'),
@@ -129,7 +154,7 @@ export const parts = {
 } satisfies Record<string,Part>
 export type Item = keyof typeof parts
 export const catalog = (Object.keys(parts) as Item[]).filter(id=> !parts[id].hidden)
-export const driveable = (id: Item) => id==='buggy' || id==='wagon' || id==='forklift' || id==='jet'
+export const driveable = (id: Item) => id==='buggy' || id==='wagon' || id==='launch' || id==='avion' || id==='forklift' || id==='jet'
 export const mechanism = (id: Item) => id==='thruster'||id==='vortex'||id==='buoy'||id==='spring'||id==='washer'
 
 export const noiseMaker=(id:Item)=>['duck','piano','printer','chair','toilet','melon','desk','stop','bin','monitor','bottle','cart'].includes(id)

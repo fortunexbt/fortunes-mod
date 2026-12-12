@@ -382,9 +382,9 @@ export class Optics {
     this.paired=on
     this.size()
   }
-  size(width=window.innerWidth,height=window.innerHeight) {
+  size(width=window.innerWidth,height=window.innerHeight,native=false) {
     const t=tier[this.quality]
-    const pixelRatio=Math.min(t.pixel,window.devicePixelRatio||1,Math.sqrt(t.cap/(width*height)))*this.scale
+    const pixelRatio=native?1:Math.min(t.pixel,window.devicePixelRatio||1,Math.sqrt(t.cap/(width*height)))*this.scale
     this.stacked=this.paired&&width/height<1.17
     const columns=this.paired&&!this.stacked?2:1,rows=this.stacked?2:1
     const w=Math.max(2,Math.floor(width*pixelRatio/(columns*2))*2)

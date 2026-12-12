@@ -1,10 +1,10 @@
-[![Fortune’s Mod (2027) — Play the public alpha](public/cover.jpg)](https://fortunexbt.github.io/fortunes-mod/)
+[![Fortune’s Mod (2027) — Play in your browser](public/cover.jpg)](https://fortunexbt.github.io/fortunes-mod/)
 
-**[Play in your browser](https://fortunexbt.github.io/fortunes-mod/)**　·　[Download for offline play](https://github.com/fortunexbt/fortunes-mod/releases)　·　[Watch gameplay](https://github.com/fortunexbt/fortunes-mod/releases/download/v0.1.0-alpha.1/Fortunes-Mod-2027-Gameplay.mp4)　·　[Master plan](docs/MASTERPLAN.md)
+**[Play in your browser](https://fortunexbt.github.io/fortunes-mod/)**　·　[Download for offline play](https://github.com/fortunexbt/fortunes-mod/releases/latest/download/Fortunes-Mod-2027.html)　·　[Watch gameplay](https://github.com/fortunexbt/fortunes-mod/releases/download/v1.0.0/Fortunes-Mod-2027-Gameplay.mp4)　·　[Master plan](docs/MASTERPLAN.md)
 
 The accountant has a question about the mileage on your office chair.
 
-**Fortune’s Mod (2027)** is a first-person physics sandbox for one or two people. You get the keys to a working port, a housing estate, an Alpine resort and a disused airfield in Umbria. Nobody has thought to lock the tool cupboard.
+**Fortune’s Mod (2027)** is a first-person physics sandbox for one or two people. You get the keys to a working port, a housing estate, an Alpine resort, a disused airfield in Umbria and a shopping centre after closing. Nobody has thought to lock the tool cupboard.
 
 ### Start with the chair
 
@@ -16,18 +16,29 @@ Hold **Z** to find out exactly when things went wrong.
 
 Every wheel, thruster and piece of furniture in those machines is a separate object. Cut off a motor. Weld on a replacement at a peculiar angle. Aim at any connected part and press **Y** to keep your design, take it to another map or share a `.machine` file.
 
-### Thirty things the insurance company asked us to stop doing
+### Forty-two things the insurance company asked us to stop doing
 
 | Where | Try this first |
 | --- | --- |
 | **Tumble Bay** | **Pier pressure** — Clear the harbor in a buggy. A good landing involves the second pier. |
 | **Novy Dvor** | **Unexpected item** — Get two watermelons into the same shopping trolley. They have to survive. |
 | **Val Brina** | **Winter tires** — Drive straight down the ski jump and land on the frozen lake. |
-| **Campo Volo** | **Handle with care** — Deliver four loose cartons with a forklift. All four have to arrive together. |
+| **Campo Volo** | **First solo** — Fly the mail plane through a hoop and stop it in the landing circle. |
+| **Galleria Aurora** | **Going up** — Deliver a parcel by escalator. Keep an eye on the landing. |
 
 <img src="docs/media/pier-pressure.jpg" width="49%" alt="The buggy in flight above the bay, approaching the landing ring"> <img src="docs/media/winter-tires.jpg" width="49%" alt="Steering down a steep snowy run in Val Brina">
 
 Each **Field test** borrows the map for a solo run. The timer starts on your first move. Chase a local medal or head back to the sandbox. Your build, your friend and your rewind history will be where you left them.
+
+### The shops are closed. The cameras are on.
+
+<img src="docs/media/galleria.jpg" width="49%" alt="The vaulted arcade and moving escalators of Galleria Aurora"> <img src="docs/media/launch.jpg" width="49%" alt="A municipal launch making a turn outside the port">
+
+There are **109 things to spawn** and **ten tools**. Build a signal box, put a pressure pad on the stairs and wire it to a vending machine. Find the arcade upstairs for three games that fit inside the game. Back at the port, borrow a speedboat and take it through Needle Arch.
+
+- **Make a show.** Set a studio camera and a television to the same channel. Press **8** and use **E** on a standing actor to direct the next routine. Try two accountants on Disco.
+- **Save the evidence.** Press **P → Replay** to review up to 18 seconds. Trim the shot, choose a camera or set two marks and select **Camera path**. Export a 60 fps MP4 in browsers with H.264 encoding. The editor interpolates 15 snapshots per second. Audio export needs AAC support.
+- **Make a race.** Pick **Field tests → My courses** and place gates with **E**. Race your best ghost or send a friend a `.course` file with the same starting scene.
 
 ### Two people. One keyboard if necessary.
 
@@ -37,25 +48,25 @@ Choose **Split screen**. Player one keeps the mouse and WASD. Hand the other pla
 | --- | --- |
 | **WASD** · **Shift** · **Space** | Move, sprint, jump. In a car, drive, boost and brake. |
 | **Hold left click** · **Right click** · **F** | Lift, pin or throw. Click a wall to grapple. |
-| **Q** · **1–9** · **B** | Open the spawn menu, change tools, place the last item again. |
+| **Q** · **1–9, 0** · **B** | Open the spawn menu, change tools, place the last item again. |
 | **G** · **R** · **Wheel** | Snap a placement to a surface, rotate, adjust reach. |
 | **E** · **H** · **C** | Use or drive, repair or revive, copy a machine. In a car, C honks. |
 | **Ctrl Z** · **Hold Z** · **Tab** | Undo an edit, rewind the world, hold for slow motion. |
 | **M** · **X** · **V** | Change map or weather, fly freely, switch cameras. |
-| **P** · **F2** | Freeze time, frame the evidence and save a photo. |
+| **P** · **F2** | Open photo mode and replay, save a still. |
 | **F1** · **Esc** | See the full guide or pause. |
 
 Touch controls change with what you’re holding. Open **How to play** on a phone for the touch guide. Desktop with hardware acceleration is the best place to start.
 
-[![Sunset clause lights up the harbor. Captured in the game.](docs/media/sunset.jpg)](https://github.com/fortunexbt/fortunes-mod/releases/download/v0.1.0-alpha.1/Fortunes-Mod-2027-Gameplay.mp4)
+[![Sunset clause lights up the harbor. Captured in the game.](docs/media/sunset.jpg)](https://github.com/fortunexbt/fortunes-mod/releases/download/v1.0.0/Fortunes-Mod-2027-Gameplay.mp4)
 
 *Last photograph submitted by the harbor survey team.*
 
-### Public alpha
+### Playing version 1.0
 
 - The game runs in a modern WebGL 2 browser. For offline play, download **Fortunes-Mod-2027.html** from [Releases](https://github.com/fortunexbt/fortunes-mod/releases) and open it directly in a desktop browser. No server, login or installer.
 - Browser saves stay on this device. Export a `.bay` for a whole scene or a `.machine` for one connected build. The hosted and downloaded games use separate browser storage. Loading a save or changing player count starts a fresh rewind history.
-- The four maps are separate spaces. Some scenery is fixed, and large collapses can slow the simulation. Split screen is local. See the [release notes and limits](docs/MASTERPLAN.md#limits-of-the-alpha).
+- The five maps are separate spaces. Some scenery is fixed, and large collapses can slow the simulation. Split screen is local. See the [release notes and limits](docs/MASTERPLAN.md#limits-of-version-10).
 - Intended for mature players. Includes loud impacts, bright flashes and optional graphic injury effects. **Settings → Gameplay** has a blood and dismemberment switch. Volume and camera shake are adjustable.
 
 ### Build from source
@@ -75,7 +86,7 @@ npx playwright install chromium
 npm run smoke
 ```
 
-`npm run build` typechecks the source, verifies [third-party notices](THIRD_PARTY.txt), then writes the web build to `dist/` and the self-contained game to `build/`. The smoke test opens that file with networking disabled. Set `CHROME_CHANNEL=chrome` to use installed Chrome. Run `npm run stress` for the four-map physics and rewind exercise, or `npm run stress -- alpine` for one map.
+`npm run build` typechecks the source, verifies [third-party notices](THIRD_PARTY.txt), then writes the web build to `dist/` and the self-contained game to `build/`. The smoke test opens that file with networking disabled. Set `CHROME_CHANNEL=chrome` to use installed Chrome. Run `npm run stress` for the five-map physics and rewind exercise, or `npm run stress -- alpine` for one map.
 
 **[Play Fortune’s Mod](https://fortunexbt.github.io/fortunes-mod/)**　·　[Report an issue](https://github.com/fortunexbt/fortunes-mod/issues)　·　[More work by fortune](https://fortunexbt.com/)
 

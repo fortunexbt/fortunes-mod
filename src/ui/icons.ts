@@ -1,6 +1,7 @@
 const paths:Record<string,string>={
   grid:'<rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
   pair:'<rect x="2.5" y="4.3" width="19" height="15.4" rx="2"/><path d="M12 5v14"/><circle cx="7.2" cy="10" r="1.25"/><circle cx="16.8" cy="10" r="1.25"/><path d="M5 15q2.2-3.1 4.4 0M14.6 15q2.2-3.1 4.4 0"/>',
+  pause:'<path d="M7 5v14m10-14v14" stroke-width="4"/>',
   play:'<path d="M7 4.5v15L20 12z" fill="currentColor"/>',
   arrow:'<path d="M4 12h16m-7-7 7 7-7 7"/>',
   forward:'<path d="m8 5 7 7-7 7"/>',
@@ -22,6 +23,7 @@ const paths:Record<string,string>={
   lift:'<path d="M4 8V5a1 1 0 0 1 1-1h3m8 0h3a1 1 0 0 1 1 1v3m0 8v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M12 7l4.6 2.5v5L12 17l-4.6-2.5v-5L12 7zm0 10v-5m-4.6-2.5L12 12l4.6-2.5"/>',
   pulse:'<circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M8.2 7.7a5.8 5.8 0 0 0 0 8.6m-2.6-12a10 10 0 0 0 0 15.4m10.2-12a5.8 5.8 0 0 1 0 8.6m2.6-12a10 10 0 0 1 0 15.4"/>',
   weld:'<path d="m9 15 6-6M7.5 10 5 12.5a4.6 4.6 0 0 0 6.5 6.5l2.5-2.5M10 7.5l2.5-2.5a4.6 4.6 0 0 1 6.5 6.5L16.5 14"/>',
+  wire:'<path d="M5 6h9.5a3 3 0 0 1 0 6h-5a3 3 0 0 0 0 6H18M5 4v4M3 4v4m15 8v4m2-4v4"/>',
   cable:'<circle cx="5" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7.5 5H15a3.5 3.5 0 0 1 0 7H9a3.5 3.5 0 0 0 0 7h7.5"/>',
   axle:'<circle cx="12" cy="12" r="6"/><path d="M21 12h-9l-5 8M3 12a9 9 0 0 1 17-4M2 8l1 4 4-1"/>',
   paint:'<path d="M4 4h13v6H4zM17 7h3v6h-8v3m-2 0h4v5h-4z"/>',

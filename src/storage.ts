@@ -45,9 +45,10 @@ export function validSave(value:unknown):value is FieldSave {
       bodies.set(p.id,p)
     }
     if(bodies.size-rubble>HULL_LIMIT)return false
+    const wires=new Set<string>()
     const children=new Set<number>()
     for(const t of w.ties){
-      if(!claim(t.id)||!validJoint(t,bodies))return false
+      if(!claim(t.id)||!validJoint(t,bodies,wires))return false
       if(!t.internal)continue
       if(children.has(t.b))return false
       children.add(t.b)
@@ -98,7 +99,7 @@ export function validSave(value:unknown):value is FieldSave {
   }catch{return false}
 }
 
-class LocalTable {
+export class LocalTable {
   private db?:Promise<IDBDatabase>
   constructor(private readonly database:string,private readonly table:string){}
   private open(){

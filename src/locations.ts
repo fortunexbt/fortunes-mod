@@ -1,4 +1,4 @@
-import { populateDistrict, populateBay, populateAlpine, populateCampo } from './population'
+import { populate } from './population'
 import { Group, Vector3 } from 'three'
 import { CameraRig, type Viewpoint } from './render/camera'
 import { Avatar } from './render/avatar'
@@ -9,6 +9,7 @@ import type { Optics } from './render/optics'
 import { Bay } from './sim/bay'
 import { Explorer } from './sim/explorer'
 import { Hand } from './sim/hand'
+import { CourseSession } from './sim/courseSession'
 import { Trials } from './sim/trials'
 import { siteName, type Site } from './sim/routes'
 import { Timeline, type Snapshot } from './sim/record'
@@ -17,7 +18,7 @@ import { STEP, vec, up } from './sim/kit'
 import type { Soundscape } from './audio'
 import type { Outdoor } from './world-contract'
 
-export const maps={bay:'Tumble Bay',district:'Novy Dvor',alpine:'Val Brina',campo:'Campo Volo'} as const
+export const maps={bay:'Tumble Bay',district:'Novy Dvor',alpine:'Val Brina',campo:'Campo Volo',galleria:'Galleria Aurora'} as const
 export type MapId=keyof typeof maps
 type Territory=Outdoor & {
   chart():HTMLCanvasElement
@@ -38,6 +39,7 @@ export class Location {
   readonly hand:Hand
   readonly timeline:Timeline
   readonly trials:Trials
+  readonly courses:CourseSession
   readonly initial:Snapshot
   readonly solid:SolidView
   readonly avatar=new Avatar()
@@ -49,9 +51,9 @@ export class Location {
   private readonly origin=new Vector3()
   started=false
 
-  constructor(readonly id:MapId,readonly optics:Optics,audio:Soundscape) {
+  constructor(readonly id:MapId,readonly optics:Optics,audio:Soundscape,stage=false) {
     const b=this.bay
-    const {parts,terrain,points}={bay:populateBay,alpine:populateAlpine,district:populateDistrict,campo:populateCampo}[id](b)
+    const {parts,terrain,points}=populate(b,id)
     this.terrain=terrain
     this.areas=parts
     this.sites=points
@@ -71,18 +73,18 @@ export class Location {
       timeline.guest?.step()
     }
     player.teleport(vec(points[0].pos),points[0].yaw,id==='bay'?-.073:points[0].pitch)
-    b.settings.night=id==='bay'?.113:id==='district'?.21:.069
-    if(id==='alpine')b.settings.rain=.24
-    for(let i=0;i<38;i++)b.step()
+    for(let i=0;i<(stage?1:38);i++)b.step()
     player.view(1)
     this.initial=timeline.snapshot()
     timeline.record()
     this.trials=new Trials(b,player,hand,timeline,this.initial)
     this.solid=new SolidView(b,player.fleet)
-    this.fields=new Fields(optics,hand,this.trials)
+    this.courses=new CourseSession(timeline)
+    this.fields=new Fields(optics,hand,this.trials,false,this.courses)
     this.motion=new Motion(optics,b,player,id!=='alpine')
     this.root.add(this.solid.root,this.fields.root,this.motion.root,this.avatar.root)
     b.emit=e=>{
+      if(!this.trials.current&&!this.courses.active)timeline.cue(e)
       this.motion.event(e)
       audio.event(e)
     }
@@ -112,7 +114,10 @@ export class Location {
   set active(on:boolean){
     this.root.visible=on
     this.fields.visible=on
-    if(!on)this.hideSecond()
+    if(!on){
+      this.hideSecond()
+      this.solid.feeds.clear()
+    }
     if(on)this.optics.bay=this.bay
   }
   get chart(){
@@ -132,7 +137,8 @@ export class Location {
   tick(){
     this.bay.step()
     this.trials.step()
-    if(!this.trials.current)this.timeline.record()
+    if(this.courses.active)this.courses.step()
+    else if(!this.trials.current)this.timeline.record()
   }
   reset(frame=this.initial){
     this.stopInput()

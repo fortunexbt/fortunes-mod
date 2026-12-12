@@ -1,3 +1,4 @@
+import { launchWash } from '../objects/launch'
 import { paintContext } from '../station/finish'
 import * as T from 'three'
 import { SEA_LEVEL } from '../world-contract'
@@ -305,6 +306,11 @@ export class Motion {
       if(this.player.swimming&&this.player.velocity.length()>.74)wakeAt(this.player.position.clone(),.39)
       for(const p of this.bay.pieces.values()) {
         if(p.body.isSleeping()||p.body.isFixed()||p.spec.item==='shard')continue
+        if(p.spec.item==='launch'){
+          const boat=this.player.fleet.rides.get(p.spec.id)
+          if(boat)launchWash(boat,wake,(at,dir,power)=>this.flurry('spray',at,dir,6,power,0xe6fcff))
+          continue
+        }
         const speed=p.prevVel.length()
         if(speed>2.6)wakeAt(v(p.body.translation()),clamp(speed*.068,.12,1))
         if(p.powered&&p.spec.item==='thruster'){
@@ -316,7 +322,7 @@ export class Motion {
           this.ring(v(p.body.translation()).addScaledVector(up,.42),up,2.2,0x73fff9,1)
         }
       }
-      if(ride?.boosting){
+      if(ride?.boosting&&ride.p.spec.item!=='launch'&&ride.p.spec.item!=='avion'){
         const q=ride.p.body.rotation()
         const nozzle=z.clone().applyQuaternion(q)
         const center=v(ride.p.body.translation()).addScaledVector(nozzle,1.82)

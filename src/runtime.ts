@@ -11,6 +11,8 @@ import { Eruptions } from './vfx'
 
 export type Phase='title'|'play'|'pause'|'photo'
 
+export type Playback={time:number;alpha:number;elapsed:number;slow:boolean;printing:boolean}
+
 export class Runtime {
   readonly prefs=preferences()
   readonly audio=new Soundscape()
@@ -114,7 +116,7 @@ export class Runtime {
 
   step(scene:Location,dt:number){
     const {timeline,trials}=scene
-    if(trials.settled){
+    if(trials.settled||scene.courses.run?.waiting){
       this.alpha=1
       this.simulationDebt=0
       scene.player.view(1)
@@ -131,7 +133,7 @@ export class Runtime {
     while(this.simulationDebt>=STEP){
       this.simulationDebt-=STEP
       scene.tick()
-      if(trials.current&&trials.state!=='racing'){
+      if(trials.current&&trials.state!=='racing'||scene.courses.run&&scene.courses.run.state!=='racing'){
         this.alpha=1
         this.simulationDebt=0
         return
@@ -140,7 +142,7 @@ export class Runtime {
     this.alpha=clamp(this.simulationDebt/STEP,0,1)
   }
 
-  draw(scene:Location,phase:Phase,dt:number){
+  draw(scene:Location,phase:Phase,dt:number,take?:Playback){
     const {o,rig,prefs,burst,radiance,title}=this
     if(this.active!==scene)this.select(scene)
     const {bay,player,timeline,motion,controls}=scene
@@ -149,7 +151,7 @@ export class Runtime {
     const second=menu?undefined:scene.second
     o.split(!!second&&!photo)
     if(!second)scene.hideSecond()
-    const tool=!photo&&!menu&&!player.fleet.driver&&!player.tumbling
+    const tool=!photo&&!menu&&!scene.courses.active&&!player.fleet.driver&&!player.tumbling
     title.visible=menu
     o.flashlight=this.flashlight&&!menu
     o.rewind=timeline.active?1:0
@@ -157,9 +159,13 @@ export class Runtime {
     o.night=menu?.113:bay.settings.night
     o.rain=menu?0:bay.settings.rain
     const rate=timeline.active?0:this.slow?.19:1
-    const elapsed=menu?dt*clamp(prefs.motion*1.3,0,1):live?dt*rate:0
+    const elapsed=take?take.elapsed:menu?dt*clamp(prefs.motion*1.3,0,1):live?dt*rate:0
     let t=this.frozenTime
-    if(menu){
+    if(take){
+      this.alpha=take.alpha
+      t=take.time
+      o.rush=0
+    }else if(menu){
       this.titleTime+=elapsed
       t=this.titleTime+15
       title.update(this.titleTime,this.pointer.x*prefs.motion,this.pointer.y*prefs.motion)
@@ -188,8 +194,8 @@ export class Runtime {
     o.strobe=menu?0:Math.min(1.52,burst.flash+this.pulse)*(.32+.68*prefs.motion)
     const visible=!menu&&!player.tumbling&&(photo||(player.fleet.driver?!player.cockpit:prefs.thirdPerson))
     scene.avatar.root.visible=visible&&o.camera.position.distanceToSquared(player.eye)>.27
-    if(scene.avatar.root.visible||second&&!player.tumbling)scene.avatar.update(scene.hand,t,this.alpha,prefs.avatar,swatches[prefs.outfit])
-    scene.fields.foreground=!menu
+    if(scene.avatar.root.visible||(second||scene.solid.feeds.active)&&!player.tumbling)scene.avatar.update(scene.hand,t,this.alpha,prefs.avatar,swatches[prefs.outfit])
+    scene.fields.foreground=!menu&&!scene.courses.active
     if(second){
       const guest=second.player
       guest.view(this.alpha)
@@ -199,9 +205,13 @@ export class Runtime {
       second.fields.foreground=false
       second.fields.update(t,elapsed,!photo&&!guest.tumbling&&!guest.fleet.driver,second.avatar.palm)
     }
+    if(!menu)scene.solid.feeds.update(scene,this.alpha,t,take?.printing?t:this.seconds)
     scene.draw(menu?1:this.alpha,t,elapsed,tool)
     o.render(t,tool&&!scene.avatar.root.visible)
-    this.audio.update(dt,player,scene.hand,o.camera,menu?'menu':!live?'pause':timeline.active?'rewind':this.slow?'slow':'game',scene.id)
+    if(!take?.printing){
+      const mode=take?.elapsed?take.slow?'slow':'game':menu?'menu':!live?'pause':timeline.active?'rewind':this.slow?'slow':'game'
+      this.audio.update(dt,player,scene.hand,o.camera,mode,scene.id)
+    }
     if(second&&!photo){
       const guest=second.player
       this.firstView.copy(o.camera,false)
@@ -217,6 +227,7 @@ export class Runtime {
       scene.fields.update(t,0,tool,scene.avatar.palm)
       second.fields.update(t,0,show,second.avatar.root.visible?second.avatar.palm:undefined)
       // Re-cull scenery without advancing the simulation or emitters twice.
+      scene.solid.feeds.update(scene,this.alpha,t,this.seconds)
       for(const area of scene.areas)area.update(t,0,o.camera.position,o.night)
       scene.solid.update(o.camera,this.alpha)
       o.render(t,show&&!second.avatar.root.visible,true)

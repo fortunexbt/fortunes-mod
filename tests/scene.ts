@@ -43,8 +43,8 @@ export async function scene(map:FieldSave['map']='bay'){
   let start:Site
   Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement,createElementNS:createElement,fonts:{check:()=>true}}})
   try{
-    const {populateBay,populateDistrict,populateAlpine,populateCampo}=await import('../src/population.ts')
-    const {parts,points}={bay:populateBay,district:populateDistrict,alpine:populateAlpine,campo:populateCampo}[map](bay)
+    const {populate}=await import('../src/population.ts')
+    const {parts,points}=populate(bay,map)
     areas.push(...parts)
     start=points[0]
   }catch(error){
@@ -62,8 +62,6 @@ export async function scene(map:FieldSave['map']='bay'){
   const timeline=new Timeline(bay,player,hand)
   const controls=neutral()
   player.teleport(vec(start.pos),start.yaw,map==='bay'?-.073:start.pitch)
-  bay.settings.night=map==='bay'?.113:map==='district'?.21:.069
-  if(map==='alpine')bay.settings.rain=.24
   bay.onStep=()=>{player.view(1);player.step(controls);hand.step()}
   const tick=(afterPhysics?:()=>void)=>{
     bay.step()

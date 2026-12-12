@@ -24,6 +24,7 @@ export type Spec = {
   human?: Anatomy
   wounds?:Wound[]
   name?: string
+  dial?:number
   cue?:number
   born: number
 }
@@ -41,7 +42,7 @@ export type Piece = {
   lastSplash: number
   lastBounce: number
 }
-export type Join = 'weld'|'cable'|'elastic'|'axle'|'socket'
+export type Join = 'weld'|'cable'|'elastic'|'axle'|'socket'|'wire'
 export type Tie = {
   id: number
   a: number

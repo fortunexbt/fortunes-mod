@@ -1,4 +1,9 @@
 import { animateProp, isAnimatedDiversion } from '../objects/props'
+import { Broadcast } from './cctv'
+import { isControl, isTuner, phase } from '../sim/circuit'
+import { poseSwitchgear } from '../objects/switchgear'
+import { poseAvion } from '../objects/avion'
+import { poseLaunch } from '../objects/launch'
 import { poseForklift } from '../objects/forklift'
 import { dressWagon } from '../objects/wagon'
 import { setDeviceTime } from './devices'
@@ -135,7 +140,8 @@ export class SolidView {
   private readonly finishes=new Map<Matter,T.MeshStandardMaterial>()
   private readonly debris=new Stones(this.root)
   private readonly seen=new Set<number>()
-  constructor(readonly bay:Bay,readonly fleet:Fleet){}
+  readonly feeds:Broadcast
+  constructor(readonly bay:Bay,readonly fleet:Fleet){this.feeds=new Broadcast(bay.circuits)}
   private instance(g:T.BufferGeometry,m:T.Material,at:T.Matrix4,cast:boolean,col?:T.Color){
     const key=g.id+'/'+m.id
     let inst=this.batches.get(key)
@@ -171,7 +177,7 @@ export class SolidView {
     const unique=!!spec.dents?.length
     if(spec.panels)dressWagon(root,spec.panels)
     if(spec.dents?.length)deform(root,spec.dents)
-    const animated=driveable(spec.item)||isAnimatedDiversion(spec.item)||who?.bone==='head'||spec.item==='thruster'||spec.item==='monitor'||unique
+    const animated=isControl(spec.item)||isTuner(spec.item)||driveable(spec.item)||isAnimatedDiversion(spec.item)||who?.bone==='head'||spec.item==='thruster'||spec.item==='monitor'||unique
     const meshes:T.Mesh[]=[]
     root.traverse(n=>{if(n instanceof T.Mesh)meshes.push(n)})
     root.updateMatrixWorld(true)
@@ -185,6 +191,8 @@ export class SolidView {
     root.visible=true
     transform.decompose(root.position,root.quaternion,root.scale)
     const {item,id}=piece.spec
+    if(isTuner(item))this.feeds.pose(root,piece,this.bay.time)
+    if(isControl(item))poseSwitchgear(root,item,piece.powered,this.bay.time,phase(piece,this.bay.time),!!piece.spec.dial)
     if(isAnimatedDiversion(item))animateProp(root,piece,this.bay.time)
     if(piece.spec.human?.bone==='head'){
       const hips=this.bay.pieces.get(piece.spec.human.actor)
@@ -192,6 +200,8 @@ export class SolidView {
       setExpression(root,Math.max(piece.spec.human.expression??0,alert))
     }
     const ride=this.fleet.rides.get(id)
+    if(ride&&item==='avion')poseAvion(root,ride)
+    if(ride&&item==='launch')poseLaunch(root,ride)
     if(ride&&item==='wagon'){
       const wheel=root.getObjectByName('steering')
       const needle=root.getObjectByName('speedNeedle')

@@ -11,12 +11,14 @@ export const sites:Site[]=[
   {name:'Echo Ridge',pos:[154,15.92,-94],yaw:0,pitch:.34,short:'The signal station',kind:'Radio array'},
   {name:'Driftwood Cove',pos:[-132,-.08,105.5],yaw:0,pitch:.096,short:'The coast road',kind:'Fishing village'},
   {name:'Cloud nine',pos:[0,54,-120],yaw:-1.6,pitch:-.19,short:'Ride the whale',kind:'Moving observation deck'},
+  {name:'Launch berth',pos:[12.11,.92,-104.5],yaw:-Math.PI*.5,pitch:-.775,short:'Landing Pier east',kind:'Twin harbor launches'},
 ]
 export type TestId='basket'|'strike'|'demolition'|'gap'|'air'|'freight'|'forms'|'bounce'|'ducks'|'parking'|'ballast'|'tour'
   |'penalty'|'checkout'|'dive'|'annex'|'viaduct'|'skyline'
   |'ski'|'curling'|'repair'|'tram'|'slalom'|'summit'
   |'loading'|'fan'|'bank'|'sled'|'salvage'|'landing'
-type RouteId='air'|'skyline'|'summit'|'slalom'|'bank'
+  |'express'|'matinee'|'refectory'|'upstairs'|'flume'|'bridge'|'clearance'|'plunge'|'nightShift'|'wake'|'solo'|'postale'
+type RouteId='postale'|'wake'|'express'|'air'|'skyline'|'summit'|'slalom'|'bank'
 export type Trial={
   map:FieldSave['map']
   name:string
@@ -36,6 +38,16 @@ const skyline:XYZ[]=[[-112,32,-21],[-111,38,-74],[-95,39,-126],[-38,35,-124],[0,
 const slalom:XYZ[]=[[-16.7,55.4,8],[-9.8,45.45,-29],[-18.35,27.86,-69],[-9.8,10.87,-109],[-17,2.28,-151]]
 const summit:XYZ[]=[[-20,89,7],[-21,107,-50],[-22,129,-108],[-30,151,-166],[-68,151,-210]]
 const bank:XYZ[]=[[-232,2.4,-148],[-228,5.9,-197],[-210,6.45,-225],[-183,5.9,-243],[-150,3,-247],[-92,2.4,-247]]
+const express:XYZ[]=[[17.8,4.9,77],[17.8,7.2,38],[17.8,7.2,-19],[17.8,7.2,-50],[17.8,2.1,-82]]
+const wake:XYZ[]=[
+  [-80.8,-3.65,19],[-80.8,-3.65,-19],[-72,-3.65,-49],[-18,-3.65,-67],
+  [17,-3.65,-67],[64,-3.65,-115],[77,-3.65,-171],[92,-3.65,-216]
+]
+const postale:XYZ[]=[
+  [-24,14,5],[-20,23,-62],[7,26,-115],[64,27,-138],
+  [119,19,-115],[144,13,-59],[137,20,2],[98,31,59],
+  [34,32,63],[-23,32,29],[-87,28,23],[-149,25,65],
+]
 export const trials:Trial[]=[
   {map:'bay',id:'basket',name:'Nothing but air',category:'Precision',goal:'Send a beach ball through the floating ring.',hint:'Hold left click on a ball. Aim through the ring and press F to throw.',spot:[0,.92,11.4],target:[0,4.52,-12],radius:3.34,total:1,medals:[5,14]},
   {map:'bay',id:'strike',name:'Ten down',category:'Physics',goal:'Knock over all ten pins on the test deck.',hint:'Press F on the wrecking ball. Use Pulse (2) to clear any stragglers.',spot:[0,.92,17],target:[0,.6,-6.2],radius:3,total:10,medals:[4,12]},
@@ -67,6 +79,18 @@ export const trials:Trial[]=[
   {map:'campo',id:'sled',name:'Assembly required',category:'Workshop',goal:'Complete the drag sled and send it through the gate.',hint:'Weld the orange fan to the blue deck. Press E on either fan to start both.',spot:[-27,.92,26],target:[-27,1.8,-19],radius:5,total:2,medals:[6,14]},
   {map:'campo',id:'salvage',name:'Deep storage',category:'Salvage',goal:'Raise the sunken deck through the ring.',hint:'Tether the orange balloon to a blue one. Press E on a balloon to start the lift.',spot:[141,.92,-58.8],target:[141,-2.1,-72],radius:4,total:2,medals:[10,18]},
   {map:'campo',id:'landing',name:'Dead center',category:'Long jump',goal:'Land the buggy inside the smallest painted circle.',hint:'Hold W in the center lane. For gold, add a brief burst of Shift at the start.',spot:[0,.9,34],target:[0,18,-124],radius:12,total:2,medals:[9,15]},
+  {map:'galleria',id:'express',route:express,name:'Drive-through',category:'Driving',goal:'Take the buggy upstairs and out through the back windows.',hint:'Hold W. Stay straight past the shops, through the glass and into the car park.',spot:[17.8,.997,111],target:express[0],radius:4.15,total:express.length,medals:[8,14]},
+  {map:'galleria',id:'refectory',name:'Bottomless soda',category:'Wiring',goal:'Wire a timer to the vending machine and collect three cans.',hint:'Click the orange timer, then the vending machine. E on the timer changes the rate.',spot:[0,.92,-24],target:[1.53,.968,-30],radius:1.55,total:3,medals:[6,15]},
+  {map:'galleria',id:'matinee',name:'Four on the floor',category:'Music',goal:'Play the four pianos by crossing their beams in order.',hint:'Run through the rings with W and Shift. Watch for the lights on the pianos.',spot:[0,.92,-13.1],target:[0,1.11,-19],radius:2.23,total:4,medals:[3.1,7]},
+  {map:'galleria',id:'upstairs',name:'Going up',category:'Delivery',goal:'Carry the parcel up the escalator and leave it at the top.',hint:'Grab the box. Aim at the landing, walk up the left escalator, then release.',spot:[-11.61,.92,27.8],target:[-11.61,6.42,8.35],radius:2.67,total:1,medals:[6,21]},
+  {map:'galleria',id:'flume',name:'Water optional',category:'Physics',goal:'Roll the wrecking ball down the dry flume and through the ring.',hint:'Right click the orange ball to unpin it. The slide will do the rest.',spot:[87.914,5.68,-22.05],target:[83.78,-1.23,3.8],radius:2.44,total:1,medals:[6.5,12]},
+  {map:'galleria',id:'clearance',name:'Everything must go',category:'Demolition',goal:'Remove all six panes of the appliance shop window.',hint:'Charge Pulse on the glass. Check both sides of the doorway for survivors.',spot:[15.1,.92,8.5],target:[22.06,1.811,5.25],radius:1.42,total:6,medals:[5,16]},
+  {map:'galleria',id:'nightShift',name:'Night shift',category:'Precision',goal:'Keep the beacon on with the orange shipping crate.',hint:'Lift the crate onto the striped pressure pad. Let it come to rest before walking away.',spot:[-50,.92,-28.6],target:[-46.5,.075,-33.5],radius:1.22,total:1,medals:[4,13]},
+  {map:'galleria',id:'bridge',name:'Half price',category:'Demolition',goal:'Drop the left half of the skybridge. Keep the right half standing.',hint:'Aim up at the lit ring. Charge Pulse and hit the underside twice if necessary.',spot:[-3.23,.92,-8.7],target:[-3.26,5.16,-14.5],radius:1.7,total:1,medals:[4.8,12]},
+  {map:'galleria',id:'plunge',name:'No running',category:'Stunt',goal:'Dive through the hoop above the empty swimming pool.',hint:'Sprint with Shift and W. Press K at the edge to dive. Use Space to kick.',spot:[80,.92,24],target:[80,1.31,10.6],radius:2.65,total:1,medals:[1.6,4]},
+  {map:'bay',id:'wake',name:'No wake zone',category:'Powerboat',goal:'Race under Breakwater and through Needle Arch. The jump is optional.',hint:'W for throttle. Turn right through the gap, then left. Hold Shift after gate six.',spot:[-80.8,-3.85,53],target:wake[0],route:wake,radius:9,total:wake.length,medals:[22.5,34]},
+  {map:'campo',id:'solo',name:'First solo',category:'Flight school',goal:'Fly through the hoop, then land and stop inside the glowing ring.',hint:'Hold W to take off. At the chime, let go and hold S for a gentle landing.',spot:[-24,1.19,116],target:[-24,20,-33],radius:20,total:2,medals:[18.5,32]},
+  {map:'campo',id:'postale',name:'Last collection',category:'Air race',goal:'Race around Radio Campo, skim La Vasca and turn left over the hangar.',hint:'Hold W. Bank early with A and D. Tap Ctrl over the pool and Space near the bar.',spot:[-24,1.19,116],target:postale[0],route:postale,radius:16,total:postale.length,medals:[36.5,53]},
 ]
 export function siteName(x:number,y:number,z:number){
   if(y<-4.4)return 'Below the tide'

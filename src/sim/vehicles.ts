@@ -3,6 +3,9 @@ import { clamp, down, forward, right, STEP, up, v, approach, quat, heading } fro
 import type { Bay } from './bay'
 import type { Controls, Hit, Piece } from './types'
 import { neutral } from './types'
+import { gear } from '../objects/avionFrame'
+import { driveAvion } from './avion'
+import { driveLaunch } from './launch'
 import { driveable } from './catalog'
 import { controlSeat, driveMachine, type Machine, rightMachine, startMachine, stopMachine } from './driver'
 import { SEA_LEVEL } from '../world-contract'
@@ -31,6 +34,8 @@ export type Ride = {
   lastSkid:number
   air:number
   rpm:number
+  throttle?:number
+  elevator?:number
 }
 
 export function yawOf(orientation:Quaternion) {
@@ -42,7 +47,8 @@ function register(p:Piece,machine?:Machine):Ride {
   const wheels:Wheel[]=[]
   const estate=p.spec.item==='wagon'
   const axle=p.fork?.825:estate?1.35:1.22
-  if(!machine)for(const z of [-axle,axle]){
+  if(p.spec.item==='avion')for(const {x,y,z} of gear)wheels.push({x,z,turn:0,spin:0,center:y,skid:null})
+  else if(!machine&&p.spec.item!=='launch')for(const z of [-axle,axle]){
     const track=p.fork?(z<0?.566:.521):estate?.736:1
     const center=p.fork?(z<0?-.369:-.451):estate?-.376:-.38
     for(const x of [-track,track])wheels.push({x,z,turn:0,spin:0,center,skid:null})
@@ -129,7 +135,8 @@ export class Fleet {
       const control=active?input:this.idle
       if(p.body.isFixed()||(!active&&p.body.isSleeping()))continue
       const boost=active&&control.sprint&&control.forward>0
-      if(boost&&!ride.boosting)this.bay.effect('boost',v(p.body.translation()),1,up,p)
+        &&(p.spec.item!=='launch'||ride.ground>0&&!control.jump&&!control.brake)
+      if(boost&&!ride.boosting&&p.spec.item!=='launch'&&p.spec.item!=='avion')this.bay.effect('boost',v(p.body.translation()),1,up,p)
       ride.boosting=boost
       const q=quat(p.body.rotation())
       ride.yaw=yawOf(q)
@@ -138,6 +145,14 @@ export class Fleet {
       if(active)ride.travel+=ride.speed*STEP
       if(ride.machine){
         driveMachine(this.bay,ride.machine,control,ride)
+        continue
+      }
+      if(p.spec.item==='avion'){
+        driveAvion(this.bay,ride,control,active,q,vel)
+        continue
+      }
+      if(p.spec.item==='launch'){
+        driveLaunch(this.bay,ride,control,active,q,vel)
         continue
       }
       p.fork?.step(control)

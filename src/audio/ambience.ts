@@ -84,7 +84,7 @@ export class Ambience {
     this.shelter(player)
     const {x,y,z}=m.ear
     const {night,rain,gust}=player.bay.settings
-    const winter=m.map==='alpine',urban=m.map==='district'
+    const winter=m.map==='alpine',urban=m.map==='district'||m.map==='galleria'
     const breeze=unit(gust*.65),liquid=winter?0:rain
     const low=1-unit((y-SEA_LEVEL-3)/46)
     const height=winter?unit((y-44)/104):1-low

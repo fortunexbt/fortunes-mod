@@ -10,9 +10,11 @@ import { library, paintBox } from './library'
 import { workshop } from './workshop'
 import { places } from './places'
 import { couch } from './split'
+import { courseLibrary, coursePause, courseResult, nameCourse } from './courses'
+import { editing } from './director'
 import { touchHints } from './guidance'
 
-export type Screen='home'|'game'|'pause'|'tests'|'result'|'inventory'|'workshop'|'map'|'options'|'guide'|'places'|'saves'|'photo'|'loading'|'confirm'|'couch'|'credits'
+export type Screen='home'|'game'|'pause'|'tests'|'result'|'inventory'|'workshop'|'map'|'options'|'guide'|'places'|'saves'|'photo'|'loading'|'confirm'|'couch'|'credits'|'courses'|'course-name'|'course-result'|'arcade'
 
 export const action=(cmd:string,text:string,image='',cls='',value:string|number='')=>
   `<button type="button" class="rect ${cls}" data-cmd="${cmd}" data-value="${esc(String(value))}">${image?icon(image):''}${text}</button>`
@@ -27,6 +29,7 @@ export function sheet(title:string,html:string,cls='',end=''){
 }
 
 function front(a:Play,home:boolean){
+  if(!home&&a.scene.courses.active)return coursePause(a)
   const scene=a.scene,trial=scene.trials.current
   const p=a.runtime.prefs
   const item=(cmd:string,label:string,symbol?:string,main=false)=>`<button type="button" data-cmd="${cmd}" class="main-link ${main?'primary':''}">${symbol?icon(symbol):''}<span>${label}</span>${main?icon('arrow'):''}</button>`
@@ -47,13 +50,13 @@ function front(a:Play,home:boolean){
         ${item('tests','Field tests','tests')}
         ${!trial?item('saves','Saved games','files'):''}
         ${home?item('places','Change map','map'):''}
-        ${!home?item('photo','Photo mode','camera'):''}
+        ${!home?item('photo','Photo & replay','camera'):''}
         ${item('options','Settings','settings')}
         ${item('guide','How to play','keyboard')}
         ${!home?(trial?item('leave','End field test','home'):item('home','Main menu','home')):''}
       </nav>
     </div>
-    ${home?`<div class="edition type">ALPHA 0.1</div>
+    ${home?`<div class="edition type">v1.0.0</div>
     <button class="pass" data-cmd="places" aria-label="Change map, ${maps[a.choice]}">
       ${icon('pin')}<span><small>Location</small><strong>${maps[a.choice]}</strong></span>${icon('forward')}
     </button>`:`<div class="lobby-foot type">${key('Esc')} Resume</div>`}
@@ -74,7 +77,7 @@ function tests(a:Play){
     </button>`
   }).join('')
   return sheet('Field tests',`<div class="test-bar"><nav class="switches" aria-label="Test location">${tabs}</nav><p>Your sandbox stays intact. The clock starts on your first move.</p></div><div class="test-grid scroller">${entries}</div>`,'test-sheet',
-    `<span class="test-count type">${trials.filter(t=>records[t.id]).length} / ${trials.length} passed</span>`)
+    `${a.scene.trials.current?'':action('courses','My courses','tests','course-link')}<span class="test-count type">${trials.filter(t=>records[t.id]).length} / ${trials.length} passed</span>`)
 }
 
 function result(a:Play){
@@ -167,7 +170,7 @@ function options(a:Play){
 const bindings=[
   ['W A S D','Move or drive'],['Shift','Sprint or boost'],['Space','Jump, brake or climb'],['Ctrl','Crouch or descend'],
   ['E','Use a prop, talk, enter or exit'],['F','Throw a prop or anchor a placement'],['Q','Open the spawn menu'],['Y','Capture and place a design'],['B','Place the last prop again'],
-  ['1–9','Choose a tool'],['R','Rotate a prop or right a vehicle'],['Wheel','Change reach, paint or tool'],['C','Duplicate an assembly'],
+  ['1–9, 0','Choose a tool'],['R','Rotate a prop or right a vehicle'],['Wheel','Change reach, paint or tool'],['C','Duplicate an assembly'],
   ['H','Repair, revive or help your partner up'],['X','Fly through walls'],['V','Switch cameras'],['K','Dive, eject or get up'],['L','Flashlight'],['C','Honk while driving'],['G','Snap while placing or brake a skimmer or forklift'],
   ['Z','Hold to rewind'],['Ctrl Z','Undo the last edit'],['Tab','Hold for slow motion'],['T','Toggle slow motion'],
   ['M','Map and world settings'],['P','Freeze and move the camera'],['F2','Take a picture'],['U','Hide the HUD'],
@@ -186,8 +189,9 @@ function onScreenGuide(a:Play){
     ['Axle','Tap Axle on a part, then on its support, to make a hinge.'],
     ['Paint','Pick Color, then tap Paint on any part.'],
     ['Recycle','Erase removes a part. Group removes its whole assembly.'],
-    ['Expression','Aim at a face. Tap + or − to adjust the expression.'],
-    ['Emitter','Tap Mode to choose an effect. Hold Fire.']
+    ['Direct','Aim at a standing actor. Tap Gesture to change the routine, or Face + and Face − to change the expression.'],
+    ['Emitter','Tap Mode to choose an effect. Hold Fire.'],
+    ['Wire','Tap Link on a switch, pad, sensor or timer. Tap Link again on a machine. Cut disconnects it.']
   ]
   return sheet('How to play',`<div class="guide scroller">
     ${intro}
@@ -207,14 +211,22 @@ function guide(a:Play){
   return sheet('How to play',`<div class="guide scroller">
     <p><strong>Try the accountant.</strong> Aim at his jacket and hold the left mouse button to pick him up. Look up, then press F. Hold Z to give him another chance.</p>
     <p>Click a wall with Lift to pull yourself to it. Right click a held object to freeze it in place. Hold Shift while right clicking to pin or release an entire machine. Hold R and move the mouse to turn it freely.</p>
-    <h3>Tools</h3><div class="tool-guide">${tools.map((t,i)=>`<div>${key(String(i+1))}${icon(t.id)}<span><strong>${t.label}</strong> ${t.description}</span></div>`).join('')}</div>
+    <h3>Tools</h3><div class="tool-guide">${tools.map((t,i)=>`<div>${key(String((i+1)%10))}${icon(t.id)}<span><strong>${t.label}</strong> ${t.description}</span></div>`).join('')}</div>
     <h3>Controls</h3><div class="bindings">${bindings.map(([k,label])=>`<div><span>${label}</span>${key(k)}</div>`).join('')}</div>
     <h3>Stunts</h3><p>Press K to dive, or bail out of a moving car. Steer the tumble with WASD. Hold Space to kick, then press K or E to get up. On a controller, click both sticks to dive. Use V to see your character and change clothes in Settings.</p>
+    <h3>Air mail</h3><p>At Campo Volo, open the map and pick Air mail. Press E to board the mail biplane. Hold W for takeoff. Bank with A or D, climb with Space, descend with Ctrl and brake with S.</p>
     <h3>Forklift</h3><p>Drive into the slots of a pallet at walking speed. Hold Space to raise the forks, Ctrl to lower them, and F to tip the load. Press R to set the truck upright.</p>
     <h3>Workshop</h3><p>Weld a chair, a sofa, a shopping cart or a toilet to a set of thrusters and press E on the seat to drive. Add lift balloons and use Space and Ctrl for altitude. Tires on axles become powered wheels. Press R to right the entire machine.</p>
     <p>Aim at any connected part and press Y. Give your machine a name, save it in this browser, then place it on another map. The download button writes a .machine file you can share. A new copy starts with its countdowns off.</p>
     <h3>Building</h3><p>Open the spawn menu and pick a prop. Click to place it, or use F to fix it to the world. Hold Shift to place several. Press G to snap to a 25 cm grid with 15° turns. Hold R and drag to turn an object, or tap R to rotate 45°. With Weld, Tether or Axle, click once on each object to join them. You can attach them to a floor or wall too.</p>
     <h3>Touch and controllers</h3><p>Move with the left stick, drag on the right to look and hold Grab to lift a prop. Tap Grid while placing to toggle snapping.</p>
+    <h3>Construction</h3><p>Start with a Works floor. Turn on the grid with G, aim at a corner and add a column. Snap the next floor onto a column to line it up with the one below. Parts weld to each other on the grid. E opens and closes a door. Try the signal box for a finished example.</p>
+    <h3>Directing</h3><p>Spawn an accountant or a foreman. Press 8, then E to give them a routine. Keep tapping E to get to Disco or to let them rest. Cast two people in the same routine and they’ll stay in sync. Switch back to Lift to have them follow you.</p>
+    <h3>Make a movie</h3><p>In the sandbox, press P and open Replay. Drag through the last 18 seconds. Use In and Out to trim and change the playback speed. Follow a player, switch to a studio feed or fly the free camera. Set a mark, move in time, reframe and set a second mark. Choose Camera path to travel between them. U folds the controls. F2 saves the frame. MP4 export depends on your browser’s video encoder.</p>
+    <h3>Public access</h3><p>Spawn a studio camera and a television from Controls. Press E to match their channels. The most recently placed camera on a channel goes live. Wire a sensor or a switch to either end. Try welding a camera to a car, or pick Public access in Assemblies for a ready-made studio.</p>
+    <h3>Orbita 84</h3><p>Visit the arcade upstairs in Galleria Aurora. Look at any cabinet and press E to play. A and D steer, Space is Action, P pauses. A controller works too. Try all three games. High scores stay on this device.</p>
+    <h3>Make a course</h3><p>Choose Field tests → My courses. Start on foot or in a vehicle. Press E at each checkpoint, Backspace to remove the last gate and Enter to save and race. A controller uses X, LT and B. Your best run returns as a ghost. Download the course to share the starting scene with a friend.</p>
+    <h3>Remote controls</h3><p>Fix a pressure pad to the floor. Place a soda machine. Select Wire with 0, click the pad and then the machine. Step on the pad for a free drink. Wire a timer between them to keep the cans coming. E adjusts a control. Several sensors can run one machine. Any one of them can turn it on.</p>
     <p>On a controller, use the sticks to move and look, the triggers to use tools and the bumpers to switch tools. A jumps, X interacts or toggles the grid, Y throws and B opens the spawn menu.</p>
     <p>Player one can press D-pad Down to turn a prop or right a vehicle. With empty hands in the sandbox, aim and press Down to repair, revive or help your partner up. In Room service, press D-pad Up to repair.</p>
   </div>`,'guide-sheet')
@@ -222,13 +234,18 @@ function guide(a:Play){
 
 function photo(a:Play){
   const p=a.runtime.rig.photo
-  return `<aside class="photo-controls">
-    <div class="row"><strong class="grow">Photo mode</strong>${square('fold','Hide camera controls','camera')+square('back','Return to game','close')}</div>
-    ${a.folded?'':`${slider('photo-lens','Lens',p.lens,21,106,1,'°')}
+  const lens=`${slider('photo-lens','Lens',p.lens,21,106,1,'°')}
     ${slider('photo-roll','Roll',p.roll,-45,45,1,'°')}
     ${slider('photo-depth','Focus',p.depth,.4,60,.2,' m')}
-    ${slider('photo-blur','Aperture',p.blur,0,6,.1)}
+    ${slider('photo-blur','Aperture',p.blur,0,6,.1)}`
+  if(a.director)return editing(a.director,lens)
+  const {timeline,trials,courses}=a.scene
+  const canPlay=!trials.current&&!courses.active&&timeline.duration>=.1
+  return `<aside class="photo-controls">
+    <div class="row"><strong class="grow">Photo mode</strong>${square('fold','Toggle camera controls','camera')+square('back','Return to game','close')}</div>
+    ${a.folded?'':`${lens}
     <p class="dim">${a.input.touch?'Drag to look. Tap the camera above to move and change height.':'Drag to look. WASD to move. Space and Ctrl change height.'}</p>`}
+    ${canPlay&&!a.folded?`<button data-cmd="review" class="rect" ${a.preparing?'disabled':''}>${icon('rewind')}${a.preparing?'Preparing replay…':'Replay · '+timeline.duration.toFixed(1)+'s'}</button>`:''}
     <button data-cmd="snap" class="rect primary">${icon('camera')}Save photo</button>
   </aside>`
 }
@@ -236,10 +253,14 @@ function photo(a:Play){
 export function menu(a:Play){
   switch(a.screen){
     case 'home':return front(a,true)
+    case 'arcade':return a.arcade?.html()??''
     case 'pause':return front(a,false)
     case 'tests':return tests(a)
     case 'couch':return couch(a)
     case 'result':return result(a)
+    case 'courses':return courseLibrary(a)
+    case 'course-name':return nameCourse(a)
+    case 'course-result':return courseResult(a)
     case 'options':return options(a)
     case 'credits':return sheet('Fortune’s Mod',`<div class="scroller guide">
       <h3>Design and development</h3><p>fortune · 2027</p>

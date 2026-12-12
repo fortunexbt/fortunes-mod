@@ -1,4 +1,9 @@
+import { Director } from './director'
+import { paintTime } from './ui/director'
 import { element } from './ui/dom'
+import { Cabinet } from './ui/arcade'
+import { cabinetAt } from './galleria/entertainment'
+import { CourseBook, type Entry as CourseEntry } from './courseBook'
 import { Workshop } from './workshop'
 import { designList } from './ui/workshop'
 import { Input } from './input'
@@ -20,6 +25,7 @@ import { TIERS, type Tier } from './render/optics'
 const tick=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
 const host=element<HTMLElement>('#menu')
 const file=element<HTMLInputElement>('#import')
+const courseFile=element<HTMLInputElement>('#course-file')
 const designFile=element<HTMLInputElement>('#design-file')
 const toast=element<HTMLElement>('#note')
 const pad=element<HTMLElement>('#pad')
@@ -29,6 +35,8 @@ export class Play {
   readonly hud=new Hud()
   readonly archive=new Archive()
   readonly workshop=new Workshop()
+  readonly courses=new CourseBook()
+  arcade?:Cabinet
   readonly input:Input
   readonly best=records()
   chapter:MapId='bay'
@@ -40,6 +48,8 @@ export class Play {
   noHud=false
   paired=false
   folded=false
+  director?:Director
+  preparing=false
   search=''
   category='All'
   paintIndex=-1
@@ -63,6 +73,10 @@ export class Play {
       scene.hand.used=kind=>{
         if(kind==='cycle')this.hud.notifyTool()
       }
+      scene.courses.onResult=()=>{
+        void this.courses.result(scene.courses.run?.record)
+        this.trialOver=true
+      }
       Object.assign(scene.trials.best,this.best)
       scene.trials.onResult=()=>{
         if(scene.trials.current){
@@ -83,6 +97,21 @@ export class Play {
     this.paint()
   }
 
+  get cabinet(){
+    const {id,bay,hand,trials,courses}=this.scene
+    if(id!=='galleria'||hand.held||hand.pin||hand.stamp||!hand.hover||hand.hover.distance>3.1||trials.current||courses.active)return undefined
+    return cabinetAt(bay.surface,hand.hover)
+  }
+  playCabinet(){
+    const id=this.cabinet
+    if(!id)return false
+    if(this.scene.timeline.guest)this.note('Switch to solo to play at Orbita 84.')
+    else{
+      this.arcade=new Cabinet(id,this.runtime.audio)
+      this.open('arcade')
+    }
+    return true
+  }
   run(){
     this.frame(performance.now())
   }
@@ -91,7 +120,7 @@ export class Play {
     const dt=this.clock?clamp((now-this.clock)/1000,0,.135):0
     this.clock=now
     requestAnimationFrame(this.frame)
-    if(document.hidden||this.screen==='loading')return
+    if(document.hidden||this.screen==='loading'||this.director?.printing)return
     const engine=this.runtime
     this.input.update(dt)
     const play=this.screen==='game',photo=this.screen==='photo'
@@ -104,13 +133,17 @@ export class Play {
       const seconds=this.lastDraw?Math.min(.24,(now-this.lastDraw)/1000):0
       this.lastDraw=now
       this.redraw=false
-      engine.draw(this.cover?engine.get('bay'):this.scene,mode,seconds)
+      if(this.director){
+        this.director.tick(seconds)
+        paintTime(this.director)
+      }else engine.draw(this.cover?engine.get('bay'):this.scene,mode,seconds)
       this.hud.update(this,now)
     }
     if(this.trialOver){
       this.trialOver=false
-      this.open('result')
-      this.runtime.audio.ui(this.scene.trials.state==='won'?'win':'fail')
+      const race=this.scene.courses.run
+      this.open(race?'course-result':'result')
+      this.runtime.audio.ui((race??this.scene.trials).state==='won'?'win':'fail')
     }
   }
 
@@ -128,9 +161,19 @@ export class Play {
     document.body.classList.toggle('touch',this.input.touch)
     if(this.screen==='map')alignMarkers()
     if(this.screen==='inventory')alignLibrary()
+    if(this.screen==='arcade')this.arcade?.mount()
   }
   private show(to:Screen){
     const from=this.screen
+    if(from==='photo'){
+      this.director?.dispose()
+      this.director=undefined
+      this.preparing=false
+    }
+    if(from==='arcade'){
+      this.arcade?.save()
+      this.arcade=undefined
+    }
     this.screen=to
     this.changed=performance.now()
     this.input.reset()
@@ -169,6 +212,7 @@ export class Play {
     this.show(to)
   }
   back(){
+    if(this.director?.printing){this.director.cancel();return}
     if(this.screen==='loading')return
     const {hand}=this.scene
     if(this.screen==='home')return
@@ -178,6 +222,7 @@ export class Play {
     }
     if(this.screen==='game'){this.open('pause');return}
     if(this.screen==='result'){this.leave();return}
+    if(this.screen==='course-result'){this.endCourse();return}
     this.runtime.audio.ui('back')
     const back=this.stack.pop()
     this.show(back??(this.cover?'home':'game'))
@@ -200,6 +245,7 @@ export class Play {
       document.body.classList.toggle('touch',this.input.touch)
     },{capture:true})
     addEventListener('resize',()=>{
+      if(this.director?.printing)return
       engine.o.size()
       this.redraw=true
       if(this.screen==='map')alignMarkers()
@@ -241,6 +287,11 @@ export class Play {
       if(!code)return
       const value=input.type==='checkbox'?input.checked:Number(input.value)
       const [group,param]=code.split('-')
+      if(group==='reel'&&this.director){
+        if(param==='time')this.director.seek(input.valueAsNumber)
+        else if(param==='view')this.director.command('view',input.value)
+        return
+      }
       if(group==='pref'){
         Object.assign(engine.prefs,{[param]:value})
         engine.apply(param==='adaptive')
@@ -260,8 +311,18 @@ export class Play {
       e.preventDefault()
       const form=e.target as HTMLFormElement
       const name=String(new FormData(form).get('label')??'').trim().slice(0,60)
-      if(form.id==='design-form')void this.saveBuild(name.slice(0,48))
+      if(form.id==='course-form')void this.finishCourse(name.slice(0,48))
+      else if(form.id==='design-form')void this.saveBuild(name.slice(0,48))
       else void this.save(name||this.scene.area,false)
+    })
+    courseFile.addEventListener('change',()=>{
+      const f=courseFile.files?.[0]
+      courseFile.value=''
+      if(!f)return
+      void this.courses.read(f).then(e=>{
+        if(this.screen==='courses')this.paint()
+        this.note('Course added · '+e.course.name)
+      }).catch(()=>this.note('Choose a valid .course file under 32 MB.'))
     })
     designFile.addEventListener('change',()=>{
       const f=designFile.files?.[0]
@@ -305,6 +366,79 @@ export class Play {
     }
   }
 
+  private async library(){
+    this.open('courses')
+    await this.courses.load()
+    if(this.screen==='courses')this.paint()
+  }
+  private layCourse(){
+    const scene=this.scene
+    if(this.paired)return this.note('Switch to solo to lay a course.')
+    const reason=scene.courses.begin(scene.id,scene.area+' circuit')
+    if(reason)return this.note(reason)
+    this.placeBeforeTest=this.choice
+    this.show('game')
+  }
+  private async finishCourse(name:string){
+    const course=this.scene.courses.draft
+    if(!course?.gates.length||this.screen!=='course-name')return
+    const old=course.name
+    course.name=name.trim()||old
+    this.message='Saving your course…'
+    this.show('loading')
+    try{
+      const entry=await this.courses.add(course)
+      await this.race(entry)
+      if(this.courses.inMemory(entry.id))this.note('Storage unavailable · download this course before leaving')
+    }catch{
+      course.name=old
+      this.show('course-name')
+      this.note('Enter a course name of up to 48 characters.')
+    }
+  }
+  private async race(entry:CourseEntry){
+    const {course,record}=entry
+    const id=course.save.map
+    if(!this.runtime.worlds.has(id)){
+      this.message='Opening '+maps[id]+'…'
+      this.show('loading')
+      await tick()
+    }
+    try{
+      this.placeBeforeTest??=this.choice
+      const next=this.runtime.get(id)
+      this.scene=next
+      this.courses.selected=entry
+      next.stopInput()
+      next.courses.race(course)
+      if(record)next.fields.ghost.load(course,record,this.runtime.prefs.avatar)
+      else next.fields.ghost.clear()
+      next.motion.clear()
+      this.runtime.clear()
+      this.show('game')
+      this.runtime.audio.ui('enter')
+    }catch(e){
+      console.error(e)
+      this.endCourse()
+      this.note('The course could not open.')
+    }
+  }
+  private endCourse(showLibrary=false){
+    this.scene.stopInput()
+    this.scene.fields.ghost.clear()
+    this.scene.courses.leave()
+    this.scene.motion.clear()
+    this.courses.selected=undefined
+    this.scene=this.runtime.get(this.placeBeforeTest??this.choice)
+    this.choice=this.scene.id
+    this.placeBeforeTest=undefined
+    this.runtime.clear()
+    if(showLibrary){
+      this.runtime.select(this.scene)
+      this.stack=['game']
+      this.show('courses')
+    }else this.show('game')
+  }
   private async trial(index:number){
     const trial=trials[index]
     if(!trial)return
@@ -412,6 +546,19 @@ export class Play {
       this.load(data)
     }catch{this.note('Choose a valid Fortune’s Mod .bay file under 28 MB.')}
   }
+  private async review(){
+    if(this.preparing||this.director||this.screen!=='photo')return
+    const {timeline,trials,courses}=this.scene
+    if(trials.current||courses.active||timeline.duration<.1)return
+    this.preparing=true
+    this.paint()
+    await tick()
+    if(this.screen!=='photo'||!this.preparing)return
+    try{this.director=new Director(this)}
+    catch{this.note('This replay couldn’t be opened. Your game is still paused.')}
+    this.preparing=false
+    this.paint()
+  }
   private snap(){
     const engine=this.runtime,o=engine.o
     const photo=this.screen==='photo'
@@ -421,7 +568,8 @@ export class Play {
         o.scale=1
         o.size()
       }
-      engine.draw(this.scene,photo?'photo':'pause',0)
+      if(this.director)this.director.draw(0)
+      else engine.draw(this.scene,photo?'photo':'pause',0)
       this.canvas.toBlob(blob=>{
         if(blob){
           download(blob,`Fortunes Mod - ${this.scene.name} - ${Date.now()}.png`)
@@ -439,8 +587,16 @@ export class Play {
     const {hand:h,player:p,trials:t,timeline:history}=scene
     const testing=!!t.current
     if(!cmd||this.screen==='loading')return
+    if(this.director?.printing){
+      if(cmd==='cancel-export'||cmd==='back')this.director.cancel()
+      return
+    }
+    if(this.director&&cmd.startsWith('reel-'))return this.director.command(cmd.slice(5),value)
+    if(this.screen==='photo'&&!['review','fold','snap','back'].includes(cmd))return
+    const session=scene.courses
+    if(session.active&&this.screen==='game'&&!['back','pause','retry','cockpit','horn','flashlight','photo','snap','hud','add-gate','remove-gate','finish-course'].includes(cmd))return
     if(this.screen!=='game'&&cmd!=='back')r.audio.ui('select')
-    if(testing&&['map','places','world','jump','inventory','workshop','saves','quicksave','quickload','again','flight','stunt','join','solo','couch','undo','copy','reset'].includes(cmd)){
+    if(testing&&!(cmd==='stunt'&&t.current?.id==='plunge')&&['map','places','world','jump','inventory','workshop','saves','quicksave','quickload','again','flight','stunt','join','solo','couch','undo','copy','reset'].includes(cmd)){
       this.note('Available in sandbox mode')
       return
     }
@@ -479,9 +635,46 @@ export class Play {
           this.paint()
         }
         break
+      case 'courses':void this.library();break
+      case 'course-list':this.endCourse(true);break
+      case 'lay':this.layCourse();break
+      case 'add-gate':{
+        const reason=session.add()
+        if(reason)this.note(reason)
+        break
+      }
+      case 'remove-gate':
+        if(session.undo())this.note('Last gate removed')
+        if(this.screen==='pause')this.paint()
+        break
+      case 'finish-course':
+        if(!session.draft?.gates.length)this.note('Place a gate to mark the finish first')
+        else this.open('course-name')
+        break
+      case 'end-course':
+        if(session.draft?.gates.length)this.ask('Discard this course?','Your sandbox will return to the start of this lap.','Discard',()=>this.endCourse())
+        else this.endCourse()
+        break
+      case 'race':case 'export-course':case 'delete-course':{
+        const entry=value?this.courses.list.find(e=>e.id===value):this.courses.selected
+        if(!entry)break
+        if(cmd==='race')void this.race(entry)
+        else if(cmd==='export-course')this.courses.export(entry.course)
+        else this.ask('Delete this course?',`The local course “${entry.course.name}” and its best time will be removed.`,'Delete',()=>{
+          this.back()
+          void this.courses.remove(entry.id).then(()=>{
+            if(this.screen==='courses')this.paint()
+          }).catch(()=>this.note('Could not delete the course.'))
+        })
+        break
+      }
+      case 'import-course':courseFile.click();break
       case 'trial':void this.trial(Number(value));break
       case 'leave':this.leave();break
-      case 'retry':if(t.current)void this.trial(trials.indexOf(t.current));break
+      case 'retry':
+        if(session.run&&this.courses.selected)void this.race(this.courses.selected)
+        else if(t.current)void this.trial(trials.indexOf(t.current))
+        break
       case 'world':void this.travel(value as MapId);break
       case 'jump':
         scene.move(Number(value))
@@ -552,6 +745,7 @@ export class Play {
         break
       case 'copy':h.copy();break
       case 'stunt':
+        t.go()
         h.cancel()
         history.edit()
         if(p.tumbling)p.recover()
@@ -605,6 +799,7 @@ export class Play {
       case 'export-slot':void this.slot(value,true);break
       case 'export':exportSave(history.save(scene.id));break
       case 'import':file.click();break
+      case 'review':void this.review();break
       case 'fold':this.folded=!this.folded;this.paint();break
       case 'snap':this.snap();break
       case 'hour':

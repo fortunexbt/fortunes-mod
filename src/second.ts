@@ -1,6 +1,7 @@
 import type { Play } from './play'
 import { catalog, parts } from './sim/catalog'
 import { clamp } from './sim/kit'
+import { controlAction } from './sim/circuit'
 import { neutral } from './sim/types'
 import { icon, key } from './ui/icons'
 import { toy } from './ui/library'
@@ -218,7 +219,7 @@ export class SecondInput{
       c.down=!!k('down')
       c.jump=!!k('jump')
       const ride=p.fleet.current
-      c.brake=ride?.p.fork||ride?.machine?.lift||ride?.p.spec.item==='jet'?!!k('alt'):c.jump
+      c.brake=ride?.p.fork||ride?.machine?.lift||ride?.p.spec.item==='jet'||ride?.p.spec.item==='avion'?!!k('alt'):c.jump
       c.tip=!!(k('tip')||k('throw')&&ride?.p.fork)
       const dx=stick(2)+k('east')-k('west'),dy=stick(3)+k('south')-k('north')
       const speed=(h.held||h.stamp?639:980)*dt
@@ -244,17 +245,17 @@ export class SecondInput{
     const use=h.interaction
     const target=h.held??use??(h.hover&&h.hover.distance<16?h.hover.piece:undefined)
     const person=use?.spec.human?h.personAction(use):''
-    const next=[tool,target?.spec.item,!!use,person,h.snap,h.active,this.pad,h.held?.spec.id,!!h.stamp,p.flying,h.flavor].join(':')
+    const next=[tool,target?.spec.item,target?.powered,!!h.pin,!!use,person,h.snap,h.active,this.pad,h.held?.spec.id,!!h.stamp,p.flying,h.flavor].join(':')
     if(next!==this.last){
       this.last=next
       const title=ride?parts[ride.p.spec.item].label:p.tumbling?'Ragdoll':h.stamp?parts[h.stamp.item].label:h.tool.label
       this.label.innerHTML=`<b>P2</b>${icon(ride?'drive':p.tumbling?'pose':h.stamp?'cube':h.tool.id)}<strong>${title}</strong>${p.flying?icon('flight'):''}`
       this.cross.classList.toggle('over',!!target)
       const action=this.pad?['B','X','RT','Y']:['\\',';','Enter','.']
-      const verb=use?key(action[1])+' '+(person||'Use'):key(action[2])+' '+(h.tool.id==='lift'?'Grab':h.tool.label)
+      const verb=use?key(action[1])+' '+(person||controlAction(use)||'Use'):key(action[2])+' '+(h.tool.id==='lift'?'Grab':h.tool.label)
       this.popup.innerHTML=p.tumbling?key(action[1])+' Get up':ride?key(action[1])+' Exit':
         h.stamp?key(action[2])+' Place　'+key(action[1])+(h.snap?' Grid on':' Grid'):
-        h.held?key(action[3])+' Throw':target?parts[target.spec.human?.job??target.spec.item].label+' '+verb:key(action[0])+' Spawn'
+        h.held?key(action[3])+' Throw':h.tool.id==='wire'?key(action[2])+(h.pin?' Choose machine':' Choose control'):target?parts[target.spec.human?.job??target.spec.item].label+' '+verb:key(action[0])+' Spawn'
     }
     this.popup.hidden=this.tray||!app.runtime.prefs.guidance
     this.speed.hidden=!ride||this.tray

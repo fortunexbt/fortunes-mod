@@ -1,6 +1,15 @@
 import type { TestId } from '../sim/routes'
 
 export const touchHints:Record<TestId,string>={
+  express:'Drive straight up the ramp, through the shops and out the other side.',
+  refectory:'Tap Link on the timer, then To on the soda machine. Rate changes the interval.',
+  matinee:'Push the stick forward through the lit hoops. Boost for gold.',
+  upstairs:'Hold Grab on the parcel. Look up, walk up the left escalator, then release at the ring.',
+  flume:'Aim at the orange ball and tap Pin once to release it.',
+  clearance:'Hold Charge on the windows. Hit the glass on each side of the door.',
+  nightShift:'Hold Grab on the crate, line it up above the pressure pad and release.',
+  bridge:'Aim at the ring under the walkway. Hold Charge and release. Avoid the right half.',
+  plunge:'Push the stick up. Tap Dive near the pool edge, Jump for an extra kick.',
   basket:'Hold Grab on a ball. Drag to aim through the ring, then tap Throw.',
   strike:'Aim at the wrecking ball and tap Throw. Tap Tool › for Pulse.',
   demolition:'Hold Charge, aim at a support and release. Try the windows next.',
@@ -31,4 +40,7 @@ export const touchHints:Record<TestId,string>={
   sled:'Tap Join on the orange fan, then the blue deck. Tap Use on a fan.',
   salvage:'Tap Tie on the orange balloon, then a blue one. Tap Use on either.',
   landing:'Push straight up the middle lane. Tap Boost at the start for gold.',
+  solo:'Push straight up to take off. At the chime, let go and hold Brake until you stop.',
+  postale:'Push forward and steer early. Tap Down over the pool and Climb near the bar.',
+  wake:'Push forward. Turn right through the gap, then left. Hold Boost after gate six.',
 }

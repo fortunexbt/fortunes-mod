@@ -139,4 +139,24 @@ function landing(field:Trials,t:Trial):TestStep {
   }
 }
 
-export const campoTests={loading,fan,sled,salvage,landing}
+function solo(field:Trials,t:Trial):TestStep {
+  const {bay,player,normal,goal}=field
+  const plane=bay.make('avion',vec(t.spot),heading(0,.19))
+  player.enter(plane)
+  return ()=>{
+    const ride=player.fleet.current
+    if(!ride||ride.p!==plane||!plane.body.isValid())return 'Stay in the biplane until it stops.'
+    const {x,z}=plane.body.translation()
+    if(!field.score){
+      if(z<goal.z-4)return 'Missed the hoop. Let the plane climb on its own.'
+      if(ride.ground||!field.crosses(plane,t.radius))return 0
+      normal.copy(up)
+      goal.set(-24,.114,-176)
+      return 1
+    }
+    if(z<goal.z-t.radius)return 'Too long. Start braking as you hear the chime.'
+    return ride.ground>=2&&ride.speed<.7&&Math.hypot(x-goal.x,z-goal.z)<t.radius?t.total:1
+  }
+}
+
+export const campoTests={loading,fan,sled,salvage,landing,solo}

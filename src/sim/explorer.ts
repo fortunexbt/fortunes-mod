@@ -8,6 +8,8 @@ import { approach, clamp, down, forward, heading, quat, right, START, STEP, up, 
 import type { Controls, Piece } from './types'
 import { Fleet, yawOf } from './vehicles'
 
+const stepHeight=.43,snapDistance=.24
+
 export type PilotState={
   location: XYZ
   velocity: XYZ
@@ -57,9 +59,9 @@ export class Explorer {
     if(!lead)bay.chaos.pilot=this.body
     this.capsule=bay.world.createCollider(R.ColliderDesc.capsule(.554,.313).setFriction(.08),this.body)
     this.controller=bay.world.createCharacterController(.018)
-    this.controller.enableAutostep(.43,.11,false)
+    this.controller.enableAutostep(stepHeight,.11,false)
     this.controller.setSlideEnabled(true)
-    this.controller.enableSnapToGround(.24)
+    this.controller.enableSnapToGround(snapDistance)
     this.controller.setMaxSlopeClimbAngle(Math.PI*.31)
     this.controller.setMinSlopeSlideAngle(Math.PI*.33)
     this.controller.setApplyImpulsesToDynamicBodies(true)
@@ -246,6 +248,30 @@ export class Explorer {
       floor.piece?.spec.material??(Math.abs(pos.x)>60||Math.abs(pos.z)>60?'wood':'concrete'))
     if(!floor.piece||floor.piece.body.isFixed())this.bay.mark('sole',floor.point,floor.normal,.155,.314,forward.clone().applyAxisAngle(up,this.yaw),floor.piece)
   }
+  // A capsule walking into a moving riser can spend every controller
+  // iteration on the same edge. Sweep up, across and down over the real
+  // treads, keeping the controller's step and snap limits.
+  private treadStep(change:Vector3){
+    if(!this.bay.treads.size||!this.grounded||change.y>=0||Math.hypot(change.x,change.z)<.002)return
+    const {world,treads}=this.bay
+    const gap=this.controller.offset(),q=quat(),shape=this.capsule.shape
+    // At either landing the floor and the final tread briefly overlap.
+    const under=world.castShape(this.position,q,down,shape,gap+.002,snapDistance,true,
+      R.QueryFilterFlags.ONLY_KINEMATIC,undefined,undefined,this.body)?.collider.parent()
+    if(!under||!treads.has(under))return
+    const cast=(p:Vector3,d:Vector3,dist:number)=>world.castShape(p,q,d,shape,gap,dist,false,
+      R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,undefined,this.body)
+    const above=this.position.clone().addScaledVector(up,stepHeight)
+    const across=change.clone().setY(0)
+    const floor=cast(above.clone().add(across),down,stepHeight+snapDistance)
+    const base=floor?.collider.parent()
+    if(!floor||!base||base.isDynamic()||floor.normal1.y<.3||floor.time_of_impact<=0)return
+    if(treads.has(base))across.add(v(base.nextTranslation()).sub(base.translation()))
+    const lift=stepHeight-floor.time_of_impact+across.y
+    across.y=0
+    if(cast(this.position,up,stepHeight)||cast(above,across,1))return
+    return across.setY(lift)
+  }
   step(input:Controls){
     if(!this.lead){
       this.bay.actors.audience.copy(this.eye)
@@ -315,11 +341,12 @@ export class Explorer {
       this.position.x=clamp(this.position.x,-485,485)
       this.position.z=clamp(this.position.z,-485,485)
     }else{
-      this.controller.computeColliderMovement(this.capsule,change,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,
+      const tread=this.treadStep(change)
+      if(!tread)this.controller.computeColliderMovement(this.capsule,change,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,
         c=>this.bay.bodyPiece(c)?.spec.item!=='shard')
-      const movement=this.controller.computedMovement()
-      const grounded=this.controller.computedGrounded()
-      if(platform&&this.grounded&&change.y<0){
+      const movement=tread??this.controller.computedMovement()
+      const grounded=!!tread||this.controller.computedGrounded()
+      if(!tread&&platform&&this.grounded&&change.y<0){
         // Rapier pushes a rider along with a rising floor, but a descending
         // one recedes before the next step. Follow its motion after solving.
         const motion=v(platform.nextTranslation()).sub(v(platform.translation()))

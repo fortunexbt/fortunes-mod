@@ -13,7 +13,7 @@
  .sheet-foot{padding-block:.64em}
  .test,.place{font-size:.96em}
  .bindings{grid-template-columns:1fr}
- .places{gap:13px;padding:13px}
+ .places{gap:13px;padding:13px;grid-template-columns:repeat(3,minmax(0,1fr))}
  .place>*:not(.place-img){padding-inline:.86rem}
  .place-title{font-size:1.28em}
  .save-controls{gap:8px}
@@ -104,7 +104,7 @@
  .atlas .plan{align-self:stretch}
  .atlas .climate{width:100%}
  .map-tabs{grid-column:1/-1}
- .test-bar .switches,.map-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .test-bar .switches,.map-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
  .locations{overflow:visible;max-height:none;gap:1px}
  .site{min-height:44px;padding:.44em}
  .mark{width:24px;font-size:11px}
@@ -114,8 +114,9 @@
  .sheet.library .sheet-head{gap:6px;padding-inline:12px}
  .library .sheet-head h2{font-size:clamp(16px,5.1vw,19px);line-height:1.12}
  .rack button{min-width:51px;min-height:57px;font-size:11px;padding-inline:.63em}
- .map-tabs button,.test-bar .switches button{font-size:.95em;min-height:34px;padding:.44em .12em}
+ .map-tabs button,.test-bar .switches button{grid-column:span 2;font-size:.95em;min-height:34px;padding:.44em .12em}
  .rack button:last-child{padding-right:12px}
+ .map-tabs button:nth-child(n+4),.test-bar .switches button:nth-child(n+4){grid-column:span 3}
  .rack button .icon{width:2em;height:2em}
  .touch #target{top:58%}
  #pad{--tap:clamp(41px,12.5vw,54px);--inset:max(12px,env(safe-area-inset-left))}

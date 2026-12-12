@@ -8,7 +8,10 @@ import './ui/library.css'
 import './ui/hud.css'
 import './ui/workshop.css'
 import './ui/mobile.css'
+import './ui/courses.css'
+import './ui/arcade.css'
 import './ui/split.css'
+import './ui/director.css'
 
 const start=element<HTMLElement>('#start')
 const progress=element<HTMLProgressElement>('#progress')

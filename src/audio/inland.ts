@@ -9,6 +9,7 @@ import { between, unit } from './synthesis'
 type Habitat={update(player:Explorer,day:number,wind:number):void}
 
 export function inland(m: Mixer):Habitat{
+  if(m.map==='galleria')return new Mall(m)
   if(m.map==='district')return new District(m)
   if(m.map==='alpine')return new Mountain(m)
   return new Airfield(m)
@@ -16,6 +17,59 @@ export function inland(m: Mixer):Habitat{
 
 const reach=(d:number,r:number)=>1/(1+(d/r)**2)
 const sign=()=>Math.random()<.5?-1:1
+
+class Mall {
+  private readonly bed
+  private readonly hub=new Vector3(0,1.5,1.5)
+  private readonly machine=new Vector3(-10.34,2.8,16.3)
+  private readonly cabinets=new Vector3(28,7,25.5)
+  private readonly kitchen=new Vector3(7,6.7,-47)
+  private readonly pa=new Vector3(0,10,9)
+  private jets?:{visible:boolean}
+  private nextToken=0
+  private nextCall=0
+  private step=-1
+
+  constructor(private m:Mixer){
+    this.nextCall=m.time+between(7,13)
+    this.bed={
+      motor:m.sustain([1,.6,.22,.07,.29,.17],m.world),
+      tread:m.sustain(1.1,m.world),tap:m.sustain(.83,m.world),hiss:m.sustain(1.29,m.world),
+      ballast:m.sustain([.18,1,.08,.2,.17],m.world),hood:m.sustain(.98,m.world),
+    }
+  }
+
+  update(player:Explorer){
+    const m=this.m,t=m.time,b=this.bed,{bay}=player
+    if(!this.jets){
+      const hall=bay.surroundings[0] as {root?:Group}|undefined
+      this.jets=hall?.root?.getObjectByName('I quattordici getti')
+    }
+    const flow=this.jets?.visible?reach(m.ear.distanceTo(this.hub),9):0
+    const pan=m.pan(this.hub)
+    b.tap(flow*(.055+.012*Math.sin(1.7*t)),946+78*Math.sin(.63*t),pan*.83-.14,.13)
+    b.hiss(flow*(.037+.009*Math.sin(1.49*t)),3590,pan*.83+.14,.12)
+    const motors=reach(m.ear.distanceTo(this.machine),8)
+    b.motor(.032*motors,49.94+.08*Math.sin(3*t),m.pan(this.machine),.16)
+    b.tread(.026*motors,208+17*Math.sin(8*t),m.pan(this.machine),.16)
+    const link=Math.floor(bay.time*2.8)
+    if(this.step!==link){
+      this.step=link
+      if(motors>.14)m.at(this.machine,.04,7,.22)?.play('latch',.57,link%2?.56:.69)
+    }
+    const hood=reach(m.ear.distanceTo(this.kitchen),11)
+    b.ballast((.006*m.roof+.014*hood),50.02,m.pan(this.kitchen),.22)
+    b.hood(.033*hood,312+22*Math.cos(1.28*t),m.pan(this.kitchen),.23)
+    if(t>=this.nextToken&&m.ear.distanceToSquared(this.cabinets)<24**2){
+      this.nextToken=t+between(4.1,9.3)
+      m.at(this.cabinets,.067,11,.43)?.play('relay',.28,1.3).play('token',1,Math.random()<.5?1:1.5,.12)
+    }
+    if(t>=this.nextCall){
+      this.nextCall=t+between(43,65)
+      m.at(this.pa,.092,31,.64)?.play('relay',.31,.91).play('closing',1,1,.24).play('relay',.26,.72,3.55)
+    }
+  }
+}
 
 class District {
   private readonly bed

@@ -111,7 +111,7 @@ function ballast(field:Trials,t:Trial):TestStep {
   normal.copy(up)
   const rig=construct(bay,'rig',goal.clone().setY(2.49))
   const deck=rig[0]
-  const cables=Array.from(bay.ties.values()).filter(link=>link.spec.a===deck.spec.id)
+  const cables=Array.from(bay.ties.values()).filter(link=>link.spec.a===deck.spec.id&&link.spec.type==='cable')
   const weights=[-1,1].map(side=>{
     const at=new Vector3(goal.x+side*.54,.745,goal.z+.32)
     const block=bay.make('cube',at,heading(0),0xff6419,false,{mass:52})
@@ -122,7 +122,7 @@ function ballast(field:Trials,t:Trial):TestStep {
   hand.select(6)
   field.aimAt(v(weights[0].body.translation()))
   return ()=>{
-    if(rig.some(p=>!p.body.isValid())||cables.some(c=>!c.joint.isValid()))return 'Keep all four balloons attached.'
+    if(rig.some(p=>!p.body.isValid())||cables.some(c=>!c.joint?.isValid()))return 'Keep all four balloons attached.'
     const cleared=weights.filter(p=>!p.body.isValid()).length
     if(cleared===2&&field.crosses(deck,t.radius))return t.total
     if(deck.body.translation().y>goal.y+4)return 'The platform drifted wide. Remove both weights quickly.'

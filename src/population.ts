@@ -2,6 +2,8 @@ import { createScenery } from './scenery'
 import { createStation } from './station'
 import { createOutposts } from './outposts'
 import { createAlpine } from './alpine'
+import { populateGalleria } from './galleria'
+import type { FieldSave } from './sim/record'
 import { createCampo } from './campo'
 import { createDistrict } from './district'
 import { createHarbor } from './render/harbor'
@@ -11,19 +13,26 @@ import { sites } from './sim/routes'
 import { heading, vec } from './sim/kit'
 import type { XYZ } from './world-contract'
 
-export function populateCampo(b:Bay) {
+const loaders={bay:populateBay,alpine:populateAlpine,district:populateDistrict,campo:populateCampo,galleria:populateGalleria}
+export function populate(b:Bay,id:FieldSave['map']){
+  b.settings.night=id==='galleria'?.68:id==='bay'?.113:id==='district'?.21:.069
+  if(id==='alpine')b.settings.rain=.24
+  return loaders[id](b)
+}
+
+function populateCampo(b:Bay) {
   const town=createCampo(b.surface,b.structure,b.collapse.bind(b))
   for(const p of town.props)construct(b,p.item,vec(p.pos),heading(p.yaw??0),p.tint)
   return {terrain:town,parts:[town],points:town.sites}
 }
 
-export function populateAlpine(b:Bay) {
+function populateAlpine(b:Bay) {
   const town=createAlpine(b.surface,b.structure,b.collapse.bind(b))
   for(const p of town.props)construct(b,p.item,vec(p.pos),heading(p.yaw??0),p.tint)
   return {terrain:town,parts:[town],points:town.sites}
 }
 
-export function populateDistrict(b:Bay) {
+function populateDistrict(b:Bay) {
   const town=createDistrict(b.surface,b.structure,b.collapse.bind(b))
   const place=(id:Parameters<typeof construct>[1],xyz:XYZ,yaw=0,tint?:number)=>
     construct(b,id,vec(xyz),heading(yaw),tint)
@@ -39,7 +48,7 @@ export function populateDistrict(b:Bay) {
   return {terrain:town,parts:[town],points:town.sites}
 }
 
-export function populateBay(b:Bay) {
+function populateBay(b:Bay) {
   const terrain=createScenery(b.surface)
   const collapse=b.collapse.bind(b)
   const parts=[terrain,createStation(b.surface,b.structure,collapse),createHarbor(b.surface,b.structure,collapse),createOutposts(b.surface,b.structure,collapse)]

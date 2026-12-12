@@ -45,7 +45,7 @@ function transform(tie:Tie,remap:(id:number)=>number,index:number,q:Quaternion,o
 
 export function blueprint(bay:Bay,root:Piece,yaw=0):Blueprint {
   if(bay.pieces.get(root.spec.id)!==root||!root.body.isValid())throw new Error('Aim at a part to save a design.')
-  const members=bay.assembly(root.spec.id)
+  const members=bay.assembly(root.spec.id,true,true)
   if(members.length>capacity)throw new Error(`Choose a machine with up to ${capacity} parts.`)
   const indices=new Map(members.map((p,i)=>[p.spec.id,i+1]))
   const remap=(id:number)=>indices.get(id)??0
@@ -90,9 +90,10 @@ export function validBlueprint(value:unknown):value is Blueprint {
       if(spec.group!==undefined||spec.cue!==undefined||spec.wounds!==undefined||powered&&device(spec.item))return false
       specs.set(spec.id,spec)
     }
+    const wires=new Set<string>()
     const children=new Set<number>(),indices=new Set([1])
     for(const [i,t] of links.entries()){
-      if(t.id!==components.length+i+1||!validJoint(t,specs))return false
+      if(t.id!==components.length+i+1||!validJoint(t,specs,wires))return false
       if(t.internal){
         if(children.has(t.b))return false
         children.add(t.b)

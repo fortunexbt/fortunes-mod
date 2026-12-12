@@ -35,12 +35,12 @@ export function previewDesign(design:Blueprint){
     root.add(node)
   }
   for(const t of design.links){
-    if(t.type!=='cable'&&t.type!=='elastic')continue
+    if(t.type!=='cable'&&t.type!=='elastic'&&t.type!=='wire')continue
     const a=byId.get(t.a),b=byId.get(t.b)
     if(!a||!b)continue
     const start=vec(t.anchorA).applyQuaternion(a.quaternion).add(a.position)
     const end=vec(t.anchorB).applyQuaternion(b.quaternion).add(b.position)
-    previewCable(root,start,end,t.type==='elastic')
+    previewCable(root,start,end,t.type)
   }
   return root
 }

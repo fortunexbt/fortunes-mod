@@ -1,4 +1,6 @@
+import { avionEye } from '../objects/avionFrame'
 import { forkliftEye } from '../objects/forkCabin'
+import { launchEye } from '../objects/launch'
 import { wagonEye } from '../objects/wagon'
 import { Euler, Quaternion, Vector3 } from 'three'
 import { approach, clamp, forward, heading, right, stepAngle, up, } from '../sim/kit'
@@ -42,12 +44,12 @@ export class CameraRig {
     fields.swingY=clamp(fields.swingY+dy*.000066*p.motion,-.025,.025)
     player.view(1)
   }
-  startPhoto(){
+  startPhoto(keep=false){
     const camera=this.o.camera
     const a=this.angle.setFromQuaternion(camera.quaternion)
     this.yaw=a.y
     this.tilt=a.x
-    this.photo={lens:Math.round(camera.fov),depth:6,blur:0,roll:0}
+    this.photo={lens:Math.round(camera.fov),depth:keep?this.o.focus:6,blur:keep?this.o.aperture:0,roll:keep?clamp(a.z*180/Math.PI,-45,45):0}
     this.cameraSpeed.setScalar(0)
     this.pan.copy(camera.position)
   }
@@ -84,8 +86,9 @@ export class CameraRig {
     this.o.vehicleLight=undefined
     if(riding){
       const {p}=riding
-      const flying=p.spec.item==='jet'||riding.machine?.lift
-      const lifting=p.spec.item==='forklift'
+      const plane=p.spec.item==='avion'
+      const flying=plane||p.spec.item==='jet'||riding.machine?.lift
+      const lifting=p.spec.item==='forklift',sailing=p.spec.item==='launch'
       const cockpit=player.cockpit
       if(this.lastRide!==p.spec.id){
         this.lastRide=p.spec.id
@@ -98,7 +101,11 @@ export class CameraRig {
       if(lifting||p.spec.item==='wagon')this.o.workLights(this.focus,this.rotation,lifting,riding.reverse)
       if(!this.lastLook||cockpit&&!lifting){
         const angle=lifting&&!cockpit?yaw+.635:yaw
-        let pitch=lifting?(cockpit?-.258:-.494):cockpit?-.048:flying?-.19:-.215
+        let pitch=lifting?(cockpit?-.258:-.494):sailing?(cockpit?-.12:-.249):cockpit?-.048:flying?-.19:-.215
+        if(plane){
+          const tilt=this.angle.setFromQuaternion(this.rotation).x
+          pitch=cockpit?tilt-.186:-.268+tilt*.38
+        }
         if(!cockpit&&!flying&&!lifting){
           // Keep the landing in view when the road falls away behind the car.
           const velocity=p.body.linvel()
@@ -111,22 +118,25 @@ export class CameraRig {
       }
       camera.quaternion.copy(heading(player.yaw,player.pitch))
       if(cockpit){
-        if(lifting)this.offset.set(...forkliftEye)
+        if(plane)this.offset.set(...avionEye)
+        else if(sailing)this.offset.set(...launchEye)
+        else if(lifting)this.offset.set(...forkliftEye)
         else if(p.spec.item==='wagon')this.offset.set(...wagonEye)
         else if(riding.machine)this.offset.set(0,p.spec.item==='cart'?.98:.89,-.065)
         else this.offset.set(flying?0:-.23,flying?.56:.421,flying?-.888:-.39)
         this.offset.applyQuaternion(this.rotation)
         camera.position.copy(this.focus).add(this.offset)
-        camera.rotateZ(this.angle.setFromQuaternion(this.rotation).z*.72)
-        camera.fov=Math.max(lifting?84:78,camera.fov)
+        if(plane)camera.quaternion.copy(this.rotation).multiply(heading(0,-.186))
+        else camera.rotateZ(this.angle.setFromQuaternion(this.rotation).z*.72)
+        camera.fov=Math.max(plane?83:lifting?84:78,camera.fov)
       }else{
         if(lifting){
           this.focus.addScaledVector(this.offset.copy(forward).applyQuaternion(this.rotation),1.12)
           this.focus.addScaledVector(this.offset.copy(right).applyQuaternion(this.rotation),.34)
         }
-        this.focus.addScaledVector(up,lifting?.51+(p.fork?.height??0)*.24:flying?.8:.96)
+        this.focus.addScaledVector(up,lifting?.51+(p.fork?.height??0)*.24:plane?.47:flying?.8:.96)
         this.offset.copy(forward).applyQuaternion(camera.quaternion).negate()
-        const distance=(lifting?5.56:flying?7.46:p.spec.item==='wagon'?7.27:6.14)+this.speed*.91
+        const distance=(plane?10.3:lifting?5.56:sailing?7.7:flying?7.46:p.spec.item==='wagon'?7.27:6.14)+this.speed*.91
         const hit=bay.cast(this.focus,this.offset,distance,p.body,other=>{
           const wall=bay.bodyPiece(other)
           return !wall || wall!==p&&!riding.machine?.ids.has(wall.spec.id)&&wall.spec.mass>52

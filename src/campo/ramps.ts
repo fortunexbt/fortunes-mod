@@ -155,6 +155,7 @@ export function ramps(area:Estate) {
   area.prop('buggy',[basinX,top+.96,132])
   area.prop('buggy',[0,.969,42])
   area.prop('wagon',[8.89,.744,57.82],.103,0xd4bf8a)
+  area.prop('avion',[-24,1.4,116])
   area.prop('jet',[-11.26,.911,63.41],-.211)
   area.prop('foreman',[-4.22,.93,44.68],2.56)
   area.prop('cone',[3.16,.469,40])

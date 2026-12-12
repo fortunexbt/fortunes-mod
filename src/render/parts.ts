@@ -1,4 +1,10 @@
+import { buildingPart } from '../objects/construction'
+import { isControl } from '../sim/circuit'
+import { camera, television } from '../objects/cctv'
+import { switchgear } from '../objects/switchgear'
 import { propModel } from '../objects/props'
+import { avion } from '../objects/avion'
+import { launch } from '../objects/launch'
 import { forklift } from '../objects/forklift'
 import { carton, pallet } from '../objects/forkCargo'
 import { wagon, wagonPart } from '../objects/wagon'
@@ -19,6 +25,10 @@ import type { Spec } from '../sim/types'
 import type { XYZ } from '../world-contract'
 
 function fabricated(id:Item,tint?:number) {
+  if(parts[id].category==='Construction')return buildingPart(id,tint)
+  if(isControl(id))return switchgear(id,tint)
+  if(id==='camera')return camera(tint)
+  if(id==='television')return television(tint)
   const k=new Kit()
   if(id==='pin'){
     k.lathe(hero,[0,0,0],[[0,-.738],[.157,-.738],[.19,-.71],[.203,-.63],[.243,-.51],[.263,-.34],[.259,-.205],[.222,-.047],[.167,.075],[.111,.24],[.107,.351],[.12,.421],[.148,.483],[.157,.55],[.146,.624],[.113,.683],[.076,.721],[0,.739]])
@@ -87,6 +97,8 @@ function fabricated(id:Item,tint?:number) {
   if(id==='forklift')return forklift(tint)
   if(id==='carton')return carton(tint)
   if(id==='pallet')return pallet(tint)
+  if(id==='avion')return avion(tint)
+  if(id==='launch')return launch(tint)
   if(id==='wagon')return wagon(tint)
   if(id==='form')return printout()
   if(device(id))return deviceModel(id,tint)
@@ -164,8 +176,8 @@ export function fragment(spec:Spec){
   geo.computeVertexNormals()
   return uvMap(geo,.95)
 }
-export const isRaw=(item:Item)=>item==='shard'||item==='pane'||item==='brick'||item==='wall'||item==='structure'
-export function baseColor(id:Item){return id==='pane'?0x71d2df:id==='brick'?0xb56945:id==='wall'?0xd9d3c4:0xad9d89}
+export const isRaw=(item:Item)=>item==='shard'||item==='pane'||item==='bayGlass'||item==='brick'||item==='wall'||item==='structure'
+export function baseColor(id:Item){return id==='pane'||id==='bayGlass'?0x71d2df:id==='brick'?0xb56945:id==='wall'?0xd9d3c4:0xad9d89}
 export function prototype(id:Item,tint?:number){
   const key=id+':'+tint
   let base=prefab.get(key)
@@ -186,13 +198,14 @@ export function prototype(id:Item,tint?:number){
 
 const strand=new T.CylinderGeometry(.018,.018,1,7)
 const rope=new T.MeshStandardMaterial({color:0xd9cdad})
+const lead=new T.MeshStandardMaterial({color:0x12cb8f})
 const bungee=new T.MeshStandardMaterial({color:0xff8a30})
 const vertical=new T.Vector3(0,1,0)
 
-export function previewCable(parent:T.Object3D,start:T.Vector3,end:T.Vector3,elastic:boolean){
+export function previewCable(parent:T.Object3D,start:T.Vector3,end:T.Vector3,type:'elastic'|'cable'|'wire'){
   const length=start.distanceTo(end)
   if(length<.002)return
-  const mesh=new T.Mesh(strand,elastic?bungee:rope)
+  const mesh=new T.Mesh(strand,type==='wire'?lead:type==='elastic'?bungee:rope)
   mesh.scale.y=length
   mesh.position.lerpVectors(start,end,.5)
   mesh.quaternion.setFromUnitVectors(vertical,new T.Vector3().subVectors(end,start).normalize())
@@ -203,7 +216,7 @@ export function preview(id:Item,tint?:number) {
   const group=new T.Group()
   const {members,joints}=assembly(id,tint)
   for(const joint of joints){
-    if(joint.type==='cable'||joint.type==='elastic')previewCable(group,joint.anchor,joint.other,joint.type==='elastic')
+    if(joint.type==='cable'||joint.type==='elastic'||joint.type==='wire')previewCable(group,joint.anchor,joint.other,joint.type)
   }
   for(const component of members){
     const who=component.human

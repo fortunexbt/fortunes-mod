@@ -69,12 +69,12 @@
 .medal{display:flex;align-items:center;font-weight:740;color:#e4e6d9;gap:.45em}
 .m1{color:#ffb798}.m2{color:#cae2f6}.m3{color:var(--yellow)}
 .world-sheet{width:min(94vw,1300px)}
-.places{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:var(--gap);gap:var(--gap)}
+.places{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:var(--gap);gap:var(--gap)}
 .place{padding:0 0 1.15em;overflow:hidden;align-items:stretch;gap:.77em}
 .place>*:not(.place-img){padding-inline:1.2rem}
-.place-img{width:100%;aspect-ratio:1.45;background-size:cover;background-position:center}
+.place-img{width:100%;aspect-ratio:1.15;background-size:cover;background-position:center}
 .place span:nth-child(3){flex:1}
-.place-img.bay{background-image:url(./bay.webp)}.place-img.district{background-image:url(./district.webp)}.place-img.alpine{background-image:url(./alpine.webp)}.place-img.campo{background-image:url(./campo.webp)}
+.place-img.bay{background-image:url(./bay.webp)}.place-img.district{background-image:url(./district.webp)}.place-img.alpine{background-image:url(./alpine.webp)}.place-img.campo{background-image:url(./campo.webp)}.place-img.galleria{background-image:url(./galleria.webp)}
 .test:is(:hover,:focus-visible),.place:is(:hover,:focus-visible),.place.active{border-color:var(--yellow);background:#26353b}
 
 .result,.confirm{width: min(91vw,530px);padding:var(--gap);gap:1.28em}

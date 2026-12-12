@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { sites as campoSites } from '../src/campo/plan.ts'
 import { up, v, vec } from '../src/sim/kit.ts'
 import type { FieldSave } from '../src/sim/record.ts'
-import { trials, type TestId } from '../src/sim/routes.ts'
+import { sites, trials, type TestId } from '../src/sim/routes.ts'
 import { Trials } from '../src/sim/trials.ts'
 import { type Controls, neutral } from '../src/sim/types.ts'
 import { scene, verifySnapshot } from './scene.ts'
@@ -387,6 +388,25 @@ test('Field tests use real controls and preserve the sandbox between runs',async
     assert.ok(player.position.distanceTo(run.goal)<3)
   })
 
+  await t.test('Take the launch under Breakwater and boost through Needle Arch for gold',()=>{
+    start('wake')
+    const ride=player.fleet.current
+    assert.ok(ride&&ride.p.spec.item==='launch')
+    const {body}=ride.p
+    // Tap A or D every 200 ms, allowing for the turn already under way.
+    // Stay off boost until the channel opens out past Landing Pier.
+    for(let i=0;i<170&&run.state==='racing';i++){
+      const ahead=run.goal.clone().sub(body.translation())
+        .addScaledVector(body.linvel(),-.08).addScaledVector(run.normal,-8)
+      const angle=Math.atan2(-ahead.x,-ahead.z)-ride.yaw-body.angvel().y*.44
+      const error=Math.atan2(Math.sin(angle),Math.cos(angle))
+      step(12,{forward:1,side:Math.abs(error)<.08?0:Math.sign(-error),sprint:run.score>=6})
+    }
+    won()
+    assert.equal(run.rate,3)
+    assert.equal(ride.p.health,1)
+  })
+
   await t.test('Leaving restores the active ride, scene, weather, tool, undo and rewind',()=>{
     run.leave()
     assert.equal(run.current,undefined)
@@ -403,13 +423,42 @@ test('Field tests use real controls and preserve the sandbox between runs',async
     assert.ok(timeline.undo())
     assert.ok(bay.ties.size<original.world.ties.length)
   })
+
+  await t.test('Both players can board separate launches from the pier without adjusting their aim',()=>{
+    const berth=sites.find(s=>s.name==='Launch berth')
+    assert.ok(berth)
+    timeline.split(true)
+    const guest=timeline.guest
+    assert.ok(guest)
+    const primary=bay.onStep
+    bay.onStep=()=>{primary();guest.step()}
+    player.teleport(vec(berth.pos),berth.yaw,berth.pitch)
+    guest.regroup()
+    step(8)
+    for(const pilot of [{player,hand},guest]){
+      assert.ok(pilot.player.grounded)
+      pilot.hand.target()
+      const boat=pilot.hand.interaction
+      assert.ok(boat&&boat.spec.item==='launch'&&boat.body.isFixed())
+      pilot.hand.interact()
+      assert.equal(pilot.player.fleet.current?.p,boat)
+      assert.ok(boat.body.isDynamic())
+    }
+    assert.notEqual(player.fleet.driver,guest.player.fleet.driver)
+    guest.controls.forward=1
+    step(120,{forward:1})
+    for(const pilot of [player,guest.player]){
+      assert.ok(pilot.position.x>30)
+      assert.equal(pilot.fleet.current?.p.health,1)
+    }
+  })
 })
 
-test('All 30 field tests have unique records and stable global indices',()=>{
-  assert.equal(new Set(trials.map(t=>t.id)).size,30)
-  assert.equal(trials.length,30)
+test('All 42 field tests have unique records and stable global indices',()=>{
+  assert.equal(new Set(trials.map(t=>t.id)).size,42)
+  assert.equal(trials.length,42)
   for(const [i,t] of trials.entries()){
-    assert.equal(t.map,i<12?'bay':i<18?'district':i<24?'alpine':'campo')
+    assert.equal(t.map,i<12?'bay':i<18?'district':i<24?'alpine':i<30?'campo':i<39?'galleria':i===39?'bay':'campo')
     assert.ok(t.medals[0]>0&&t.medals[1]>t.medals[0])
     if(t.route){
       assert.deepEqual(t.target,t.route[0])
@@ -742,6 +791,175 @@ test('Campo Volo field tests exercise the workshop, cargo apron, circuit and bas
     won()
     const {x,z}=ride.p.body.translation()
     assert.ok(Math.hypot(x,z+191)<12&&ride.ground>=2)
+  })
+
+  await t.test('Take off, hear the chime and brake to a three-wheel stop in the landing ring',()=>{
+    start('solo')
+    const ride=player.fleet.current
+    assert.ok(ride&&ride.p.spec.item==='avion')
+    step(540,{forward:1})
+    assert.equal(run.score,1)
+    assert.ok(!ride.ground&&ride.air>4&&ride.p.body.translation().y>17)
+    step(560,{forward:-1})
+    won()
+    const {x,z}=ride.p.body.translation()
+    assert.ok(ride.ground===3&&ride.speed<.7&&Math.hypot(x-run.goal.x,z-run.goal.z)<12)
+    assert.equal(run.rate,3)
+    assert.equal(ride.p.health,1)
+  })
+
+  await t.test('Bank around the radio mast, dip over the pool and cross the hangar on the mail run',()=>{
+    start('postale')
+    const ride=player.fleet.current,route=run.current?.route
+    assert.ok(ride&&ride.p.spec.item==='avion'&&route)
+    const {body}=ride.p
+    // A keyboard pilot looks ahead into the next turn every 200 ms.
+    for(let i=0;i<200&&run.state==='racing';i++){
+      const delta=run.goal.clone().sub(body.translation())
+      const next=vec(route[run.score+1]??route[run.score]).sub(run.goal).normalize()
+      delta.addScaledVector(next,Math.max(0,34-delta.length()*.54))
+      const angle=Math.atan2(-delta.x,-delta.z)-ride.yaw-body.angvel().y*.43
+      const error=Math.atan2(Math.sin(angle),Math.cos(angle))
+      const climb=delta.y-body.linvel().y*.67
+      step(12,{forward:1,side:Math.abs(error)<.096?0:Math.sign(-error),jump:climb>4&&run.score>0,down:climb< -3})
+    }
+    won()
+    assert.equal(run.rate,3)
+    assert.equal(ride.p.health,1)
+  })
+  restore()
+
+  await t.test('Air mail puts the pilot within boarding range without adjusting the view',()=>{
+    const post=campoSites.find(s=>s.name==='Air mail')
+    assert.ok(post)
+    player.teleport(vec(post.pos),post.yaw,post.pitch)
+    step(8)
+    hand.target()
+    assert.ok(player.grounded&&hand.interaction?.spec.item==='avion')
+    hand.interact()
+    assert.equal(player.fleet.current?.p.spec.item,'avion')
+  })
+})
+
+test('Galleria Aurora field tests use the building, the machines and the beams',async t=>{
+  const {bay,player,run,hand,step,aim,start,won,retry,sandbox}=await course('galleria')
+  t.after(()=>bay.dispose())
+  const restore=sandbox()
+  await t.test('Take the drive-through route from the parking ramp to the north lot',()=>{
+    start('express')
+    const car=player.fleet.current
+    assert.ok(car?.p.spec.item==='buggy')
+    step(840,{forward:1})
+    won()
+    assert.ok(car.p.body.translation().z< -81)
+    assert.ok(bay.hits.length>0||bay.rubble.size>0)
+  })
+
+  await t.test('Wire the interval timer and get three real cans out of the soda machine',()=>{
+    start('refectory')
+    assert.equal(hand.tool.id,'wire')
+    assert.equal(hand.hover?.piece?.spec.item,'timer')
+    for(let i=0;i<3;i++)hand.interact()
+    hand.primary()
+    aim(run.goal.toArray())
+    assert.equal(hand.hover?.piece?.spec.item,'vending')
+    const before=[...bay.pieces.values()].filter(p=>p.spec.item==='soda').length
+    hand.primary()
+    step(150)
+    won()
+    assert.equal([...bay.pieces.values()].filter(p=>p.spec.item==='soda').length,before+3)
+  })
+
+  await t.test('The four crossing beams actually ring the pianos in order',()=>{
+    start('matinee')
+    const emit=bay.emit
+    const keys:number[]=[]
+    bay.emit=e=>{if(e.kind==='clink'&&e.item==='piano')keys.push(e.point.z)}
+    try{step(220,{sprint:true,forward:1})}finally{bay.emit=emit}
+    won()
+    assert.deepEqual(keys,[-19,-25,-31,-37])
+  })
+
+  await t.test('Carry a parcel on the moving stairs and put it on the landing',()=>{
+    start('upstairs')
+    const parcel=hand.hover?.piece
+    assert.ok(parcel?.spec.item==='carton')
+    hand.primary()
+    aim(run.goal.toArray())
+    step(18)
+    step(146,{forward:1})
+    assert.equal(hand.held,parcel)
+    aim(run.goal.toArray())
+    step(25)
+    assert.ok(v(parcel.body.translation()).distanceTo(run.goal)<1)
+    hand.end()
+    step(90)
+    won()
+    assert.equal(run.rate,3)
+    assert.ok(parcel.body.isValid()&&player.position.y>5)
+    assert.ok(Math.abs(parcel.body.translation().y-5.905)<.06)
+  })
+
+  await t.test('Unpin a heavy ball above the dry flume and let it follow the bend',()=>{
+    start('flume')
+    const ball=hand.hover?.piece
+    assert.equal(ball?.spec.item,'bowling')
+    hand.primary(true)
+    step(560)
+    won()
+    assert.ok(ball&&ball.body.translation().y<0)
+  })
+
+  await t.test('All six panes on either side of the door respond to charged pulses',()=>{
+    start('clearance')
+    for(const z of [3.27,13.73,1.29,11.75,5.25,15.71]){
+      if(run.state==='won')break
+      aim([22.06,1.71,z])
+      hand.primary()
+      step(45)
+      hand.end()
+      step(12)
+    }
+    won()
+  })
+
+  await t.test('Set a crate down and leave the pressure pad powered',()=>{
+    start('nightShift')
+    assert.equal(hand.hover?.piece?.spec.item,'crate')
+    hand.primary()
+    aim(run.goal.clone().setY(.89).toArray())
+    hand.wheel(3.2)
+    step(49)
+    hand.end()
+    step(150)
+    won()
+  })
+
+  await t.test('Breaking the wrong side loses the round. Retry with precision',()=>{
+    start('bridge')
+    const knock=(x:number)=>{
+      aim([x,5.23,-15])
+      for(let i=0;i<3&&run.state==='racing';i++){
+        hand.primary()
+        step(45)
+        hand.end()
+        step(28)
+      }
+      step(117)
+    }
+    knock(3.2)
+    retry()
+    knock(-3.2)
+    won()
+  })
+
+  await t.test('Dive in a full sprint before losing footing at the edge',()=>{
+    start('plunge')
+    step(34,{forward:1,sprint:true})
+    assert.ok(player.dive('foreman'))
+    step(98)
+    won()
+    assert.ok(player.tumbling)
   })
   restore()
 })

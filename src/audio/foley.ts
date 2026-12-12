@@ -20,7 +20,7 @@ const resonances:Partial<Record<Item,[Voice,number]>>={
   vending:['chassis',.77],standee:['wood',1.43],tape:['plastic',1.54],horse:['wood',.94],
   turntable:['plastic',1.1],angleLamp:['sheet',1.63],globe:['ball',1.21],beacon:['plastic',1.21],
   deskFan:['rattle',1.28],form:['scuff',1.44],
-  forklift:['chassis',.48],carton:['cloth',1.33],pallet:['wood',.91],drum:['drum',1],buggy:['chassis',.74],wagon:['chassis',.63],jet:['chassis',.89],fridge:['chassis',1.18],
+  forklift:['chassis',.48],carton:['cloth',1.33],pallet:['wood',.91],drum:['drum',1],buggy:['chassis',.74],wagon:['chassis',.63],launch:['chassis',.92],jet:['chassis',.89],fridge:['chassis',1.18],
   container:['drum',.61],bowling:['steel',.56],plank:['wood',1.45],wall:['concrete',.77],
   beam:['steel',1.41],plate:['steel',.83],pin:['pin',1],ball:['ball',1],tire:['rubber',.64],
   chair:['plastic',.83],toilet:['ceramic',1],bin:['drum',.71],stop:['sheet',1],
@@ -67,7 +67,7 @@ export class Foley {
       m.play(m.world,sound,.147,pitch*m.slow,t+.095,.123)
       return
     }
-    m.play(m.world,'honk',.225,(item==='wagon'?.87:item==='jet'?1.39:item==='forklift'?1.14:1)*m.slow,t)
+    m.play(m.world,'honk',.225,(item==='launch'?.61:item==='wagon'?.87:item==='jet'?1.39:item==='forklift'?1.14:1)*m.slow,t)
     if(item==='jet')m.play(m.world,'pip',.091,1.3,t+.12)
   }
 

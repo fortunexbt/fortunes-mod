@@ -1,4 +1,7 @@
+import { buildingShapes } from './construction'
 import { propShapes } from './props'
+import { avionShapes } from './avion'
+import { launchShapes } from './launch'
 import { Forks } from './forks'
 import { coachShapes } from './coachwork'
 import R from '@dimforge/rapier3d-compat'
@@ -22,6 +25,14 @@ export function shapes(spec:Pick<Spec,'item'|'size'|'human'|'triangles'>):[R.Col
       default:return [[R.ColliderDesc.capsule(y-x,x),1]]
     }
   }
+  if(spec.item==='camera')return [
+    [offset(box(.19,.028,.18),0,-.202,.052),.32],
+    [offset(box(.156,.0865,.054),0,-.071,.053),.17],
+    [offset(box(.15,.127,.2565),0,.103,.015),.43],
+    [offset(box(.095,.095,.0875),0,.086,-.2575),.08]]
+  if(spec.item==='television')return [
+    [offset(box(.40,.266,.28,.036),0,-.042,0),.985],
+    [offset(box(.18,.042,.0425),0,.266,-.026),.015]]
   if(spec.item==='crate'){
     // The crate rests on its reinforced corners. Leave room under the slats
     // for the forks to pick it up directly from any of its four sides.
@@ -30,7 +41,7 @@ export function shapes(spec:Pick<Spec,'item'|'size'|'human'|'triangles'>):[R.Col
       corners.push([offset(box(.082,.056,.082),a,-.569,b),.03])
     return corners
   }
-  const custom=coachShapes(spec.item)??propShapes(spec.item)
+  const custom=coachShapes(spec.item)??propShapes(spec.item)??buildingShapes(spec.item)
   if(custom)return custom
   const shape=parts[spec.item].shape
   switch(shape) {
@@ -51,6 +62,8 @@ export function shapes(spec:Pick<Spec,'item'|'size'|'human'|'triangles'>):[R.Col
       [offset(box(.551,.626,.644,.057),0,.741,.09),.068],
       [offset(box(.616,.051,.77,.024),0,1.465,.035),.032],
       [offset(box(.544,.98,.061,.023),0,.39,-1.162),.12]]
+    case 'avion':return avionShapes()
+    case 'launch':return launchShapes()
     case 'wagon':return [
       [offset(box(.884,.292,2.095,.079),0,-.116,0),.82],
       [offset(box(.749,.3,1.23,.093),0,.473,.756),.13],
@@ -123,10 +136,11 @@ export function attachShapes(world:R.World, piece:Piece){
   if(!ccd)body.setSoftCcdPrediction(.035)
   for(const [shape,prop] of shapes(spec)){
     shape.setMass(spec.mass*prop)
-      .setFriction(['cart','chair','bin','skid'].includes(spec.item)?.07:spec.material==='rubber'?1.1:spec.material==='glass'?.34:.69)
+      .setFriction(['cart','chair','bin','skid','launch'].includes(spec.item)?.07:spec.material==='rubber'?1.1:spec.material==='glass'?.34:.69)
       .setRestitution(p.bounce??.1)
       .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS)
-    if(['cart','chair','skid'].includes(spec.item))shape.setFrictionCombineRule(R.CoefficientCombineRule.Min)
+    if(spec.item==='avion'&&shape.shape.type===R.ShapeType.RoundCylinder)shape.setFriction(.029).setFrictionCombineRule(R.CoefficientCombineRule.Min)
+    if(['cart','chair','skid','launch'].includes(spec.item))shape.setFrictionCombineRule(R.CoefficientCombineRule.Min)
     // Splinters still hit scenery, people and heavy debris. Avoid solving
     // thousands of almost coincident contacts between tiny flying chips.
     if(spec.item==='shard'&&(spec.mass<63||spec.material==='glass'))shape.setCollisionGroups(0x0002fffd)

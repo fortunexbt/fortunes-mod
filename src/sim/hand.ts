@@ -1,11 +1,15 @@
+import { copySpan, fitStorey, framePart, swingDoor } from './construction'
+import { adjust, canWire, controlLabel, isControl, isTuner } from './circuit'
+import { SEA_LEVEL } from '../world-contract'
 import { isDiversion, useDiversion } from './props'
 import { controlSeat } from './driver'
 import { type Blueprint, placeBlueprint } from './blueprint'
 import { device, emitters } from './chaos'
 import { playerParts } from './actors'
+import { nextGesture } from './gestures'
 import { skeleton } from './people'
 import { Quaternion, Vector3 } from 'three'
-import { construct, copyAssembly, toggle } from './assembly'
+import { assembly, construct, copyAssembly, toggle } from './assembly'
 import { type Bay, fromLocal, toLocal } from './bay'
 import { type Item, driveable, mechanism, noiseMaker, parts } from './catalog'
 import type { Explorer } from './explorer'
@@ -21,14 +25,15 @@ export const tools=[
   {id:'axle',label:'Axle',description:'Join two parts with a free pivot. Right click cuts the links.',color:0xa59cff},
   {id:'paint',label:'Paint',description:'Repaint a part. Right click cycles through colors.',color:0xf74590},
   {id:'erase',label:'Recycle',description:'Remove one part. Right click removes its entire assembly.',color:0xff5d41},
-  {id:'pose',label:'Expression',description:'Change a face with either button. Hold Shift to let the joints go limp.',color:0xf7baa0},
-  {id:'arc',label:'Emitter',description:'Hold to fire. Right click changes the effect.',color:0x7adfef}
+  {id:'pose',label:'Direct',description:'Press E on a standing actor for the next routine. Click to change a face. Shift + click lets the joints go limp.',color:0xf7baa0},
+  {id:'arc',label:'Emitter',description:'Hold to fire. Right click changes the effect.',color:0x7adfef},
+  {id:'wire',label:'Wire',description:'Select a switch, sensor or timer, then a machine. Right click to cut wires.',color:0x6aff98}
 ] as const
 export type Tool = typeof tools[number]['id']
 interface Endpoint { part?:Piece; offset:Vector3; normal:Vector3; spring:boolean }
-export type HandCommand='enter'|'leave'|'flip'|'lift'|'throw'|'pulse'|'place'|'tap'|'cycle'|'charge'|'weld'|'tether'|'axle'|'cut'|'paint'|'remove'|'grab'|'copy'|'fix'|'unfix'|'elastic'|'reset'|'flight'|'cancel'|'grapple'|'switch'
+export type HandCommand='enter'|'leave'|'flip'|'lift'|'throw'|'pulse'|'place'|'tap'|'cycle'|'charge'|'weld'|'tether'|'axle'|'cut'|'paint'|'remove'|'grab'|'copy'|'fix'|'unfix'|'elastic'|'reset'|'flight'|'cancel'|'grapple'|'switch'|'wire'
 
-const yawOffset=(id:Item)=>['pip','duck','piano','fridge','sofa','pins','desk','washer','monitor','toilet','chair','printer','stop','auditor','foreman','office','vending','billiards','watercooler','turntable','typewriter','standee'].includes(id)?Math.PI:0
+const yawOffset=(id:Item)=>['pip','duck','piano','fridge','sofa','pins','desk','washer','monitor','toilet','chair','printer','stop','auditor','foreman','office','vending','billiards','watercooler','turntable','typewriter','standee','overtime','refills','chime','television','broadcast'].includes(id)?Math.PI:0
 
 export class Hand {
   active=0
@@ -86,7 +91,7 @@ export class Hand {
     if(fleet.current)return fleet.current.p
     if(this.hover?.piece&&this.hover.distance<16){
       const p=this.hover.piece
-      if(device(p.spec.item)||driveable(p.spec.item)||mechanism(p.spec.item)||noiseMaker(p.spec.item)||isDiversion(p.spec.item)||controlSeat(this.bay,p)||p.spec.human)return p
+      if(p.spec.item==='bayLeaf'||isControl(p.spec.item)||isTuner(p.spec.item)||device(p.spec.item)||driveable(p.spec.item)||mechanism(p.spec.item)||noiseMaker(p.spec.item)||isDiversion(p.spec.item)||controlSeat(this.bay,p)||p.spec.human)return p
       if(this.hover.distance<4.2)return undefined
     }
     const seat=this.nearbySeat
@@ -101,7 +106,8 @@ export class Hand {
   }
   personAction(part:Piece){
     if(this.partner&&this.partner.player.tumble===part.spec.human?.actor)return 'Help up'
-    return this.bay.actors.action(part)
+    const action=this.bay.actors.action(part)
+    return this.tool.id==='pose'&&(action==='Follow'||action==='Stay')?'Gesture':action
   }
   interact(){
     const part=this.interaction
@@ -116,6 +122,12 @@ export class Hand {
       if(this.player.fleet.occupied(part.spec.id))return this.notice('That seat is taken')
       this.player.enter(part)
       this.used('enter')
+    }else if(part.spec.item==='bayLeaf'){
+      if(part.body.isFixed())return this.notice('Release the pinned door with Lift')
+      this.undoPoint()
+      if(!swingDoor(this.bay,part,!part.powered))return this.notice('The door is off its hinges')
+      this.bay.effect('squeak',v(part.body.translation()),.56,up,part)
+      this.used('tap')
     }else if(device(part.spec.item)){
       this.undoPoint()
       this.bay.chaos.cue(part)
@@ -126,9 +138,17 @@ export class Hand {
       if(action==='Help up'||action==='Revive')this.restorePart(part)
       else{
         this.undoPoint()
-        this.notice(this.bay.actors.interact(part))
+        const {actors}=this.bay
+        this.notice(action==='Gesture'?actors.setGesture(part,nextGesture(actors.gesture(part))):actors.interact(part))
       }
       this.used('tap')
+    }else if(isControl(part.spec.item)||isTuner(part.spec.item)){
+      this.undoPoint()
+      adjust(this.bay,part)
+      this.notice(parts[part.spec.item].label+' · '+controlLabel(part))
+      this.used('switch')
+    }else if(this.bay.circuits.connected(part)){
+      this.notice('Remote control · use Wire to disconnect')
     }else if(isDiversion(part.spec.item)){
       this.undoPoint()
       useDiversion(this.bay,part)
@@ -175,7 +195,8 @@ export class Hand {
     body.setRotation(heading(ride.yaw),true)
     const pos=v(body.translation())
     pos.y+=1.36
-    if(pos.y< -1.6){
+    if(ride.p.spec.item==='launch')pos.y=Math.max(pos.y,SEA_LEVEL+.63)
+    else if(pos.y< -1.6){
       pos.fromArray(this.player.origin).addScaledVector(up,.42)
       body.setRotation(quat(),true)
     }
@@ -238,6 +259,19 @@ export class Hand {
       const base=this.bay.cast(search,down,height*2+3.8,body)
       if(base&&base.point.y<eye.y+1)surface=base
     }
+    // The sea is a shader. Aim below it and the first hard surface can be
+    // the seabed, which used to launch a newly placed boat out of the bay.
+    if(s.item==='launch'&&!s.design&&!this.player.flying&&eye.y>=SEA_LEVEL-1.6&&
+      (point.y<SEA_LEVEL||this.player.swimming&&point.y<SEA_LEVEL+1.6)&&(!surface||surface.point.y<SEA_LEVEL-1.2)){
+      const flat=v(forward).applyAxisAngle(up,this.player.yaw)
+      const reach=clamp(v(point).sub(eye).dot(flat),4.4,depth)
+      const water=v(eye).addScaledVector(flat,reach).setY(SEA_LEVEL+.14)
+      const delta=v(water).sub(eye)
+      if(!this.bay.cast(eye,delta.normalize(),eye.distanceTo(water),body)){
+        point.copy(water)
+        surface=undefined
+      }
+    }
     if(surface)point.copy(surface.point)
     if(direction.y<-.93&&point.distanceTo(eye)<2.7&&surface&&surface.normal.y>.65){
       const ahead=v(forward).applyAxisAngle(up,this.player.yaw)
@@ -246,6 +280,7 @@ export class Hand {
       point.addScaledVector(ahead,distance)
     }
     s.grid=this.snap?align(s,surface):undefined
+    if(s.grid)fitStorey(this.bay,s)
     if(surface){
       const {normal:n,collider}=surface
       const gap=this.snap?.001:surface===this.hover?.036:.045
@@ -295,9 +330,13 @@ export class Hand {
     if(!stamp)return
     this.undoPoint()
     const {item,point,rotation,tint}=stamp
+    const base=stamp.grid?.support
+    const support=!fixed&&!stamp.design&&framePart(item)&&base?.body.isValid()&&framePart(base.spec.item)?base:undefined
+    if(support&&!this.bay.canLink(assembly(item).joints.length+1))return this.notice('Cut some links before adding another section')
     const made=stamp.design?placeBlueprint(this.bay,stamp.design,point,rotation,fixed):
-      construct(this.bay,item,point,rotation,tint,fixed?true:undefined)
+      construct(this.bay,item,point,rotation,tint,support?false:fixed?true:undefined)
     if(!made.length)return this.notice('The bay is full. Recycle a few parts first.')
+    if(support&&stamp.grid)this.bay.connect(support,made[0],'weld',stamp.grid.point,stamp.grid.point)
     this.lastSeat=made.find(p=>driveable(p.spec.item)||controlSeat(this.bay,p))
     this.bay.effect('spawn',point,.76,up,made[0])
     this.used('place',made.length)
@@ -361,7 +400,9 @@ export class Hand {
     const p=this.held??this.hover?.piece
     if(!p)return
     this.undoPoint()
-    const offset=right.clone().applyAxisAngle(up,this.player.yaw).multiplyScalar(p.spec.human?1.12:Math.max(...p.spec.size)+.45)
+    const offset=right.clone().applyAxisAngle(up,this.player.yaw)
+    const span=parts[p.spec.item].category==='Construction'?copySpan(this.bay,p,offset):Math.max(...p.spec.size)
+    offset.multiplyScalar(p.spec.human?1.12:span+.45)
     const all=copyAssembly(this.bay,p,offset)
     if(!all.length)return this.notice('Not enough room for a copy')
     this.bay.effect('spawn',v(all[0].body.translation()),1,up,all[0])
@@ -373,6 +414,14 @@ export class Hand {
     if(alt&&type!=='cable'){
       if(this.pin){this.pin=undefined;return}
       if(!p)return
+      if(type==='wire'){
+        if(!this.bay.circuits.attached(p))return this.notice('No wires here')
+        this.undoPoint()
+        this.bay.circuits.cut(p)
+        this.bay.effect('key',hit.point,.63,hit.normal,p)
+        this.used('cut')
+        return this.notice('Wires removed')
+      }
       this.undoPoint()
       this.bay.detach(p.spec.id)
       this.bay.effect('tear',hit.point,.53,hit.normal,p)
@@ -385,13 +434,18 @@ export class Hand {
       return this.notice('Link limit reached. Cut a few links first.')
     }
     if(!this.pin) {
+      if(type==='wire'&&(!p||!isControl(p.spec.item)))return this.notice('Start at a switch, sensor or timer')
       this.pin={part:p,offset:toLocal(p,hit.point),normal:hit.normal.clone(),spring:alt}
       this.bay.effect('pin',hit.point,.52,hit.normal,p)
-      this.notice('Choose a second point')
+      this.notice(type==='wire'?'Choose a machine':'Choose a second point')
       return
     }
     const pin=this.pin
     if(p===pin.part){this.pin=undefined;this.notice('Link cancelled');return}
+    if(type==='wire'){
+      if(!p||!pin.part||!canWire(pin.part.spec.item,p.spec.item))return this.notice('Try a fan, beacon or other machine')
+      if(this.bay.circuits.linked(pin.part,p))return this.notice('Already connected · pick a different machine')
+    }
     const start=fromLocal(pin.part,pin.offset)
     const link=type==='cable'&&(pin.spring||alt)?'elastic':type
     this.undoPoint()
@@ -399,12 +453,12 @@ export class Hand {
       this.pin=undefined
       return this.notice('Link cancelled')
     }
-    this.bay.effect('weld',hit.point,.87,hit.normal,p)
+    this.bay.effect(link==='wire'?'key':'weld',hit.point,.87,hit.normal,p)
     this.beam={to:hit.point,from:start,kind:this.tool.id,time:.26}
     this.pin=undefined
     this.flash=.63
     this.used(link==='cable'?'tether':link==='socket'?'axle':link)
-    this.notice(link==='weld'?'Welded':link==='elastic'?'Spring attached':link==='axle'?'Axle fitted':'Cable attached')
+    this.notice(link==='wire'?'Connected':link==='weld'?'Welded':link==='elastic'?'Spring attached':link==='axle'?'Axle fitted':'Cable attached')
   }
   primary(alt=false,repeat=false){
     if(this.player.fleet.driver||this.player.tumbling)return
@@ -436,6 +490,7 @@ export class Hand {
       case 'weld':
       case 'axle':
       case 'cable':
+      case 'wire':
         if(hit)this.endpoint(hit,alt,this.tool.id)
         else this.pin=undefined
         break

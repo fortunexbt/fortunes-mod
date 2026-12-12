@@ -1,3 +1,4 @@
+import type { Gesture } from './gestures'
 import type { XYZ } from '../world-contract'
 
 export const people = ['auditor','foreman'] as const
@@ -17,7 +18,7 @@ export type Bone=keyof typeof anatomy
 export const bones=Object.keys(anatomy) as Bone[]
 export const paired=(bone:Bone)=>!['head','chest','hips'].includes(bone)
 
-export type Anatomy = {job:Person;bone:Bone;side:-1|1;actor:number;expression?:number}
+export type Anatomy = {job:Person;bone:Bone;side:-1|1;actor:number;expression?:number;gesture?:Gesture}
 export const pivots:Partial<Record<Bone, {from:Bone;at:XYZ;hinge?:boolean}>>={
   head:{from:'chest',at:[0,1.518,0]},
   chest:{from:'hips',at:[0,1.023,0]},

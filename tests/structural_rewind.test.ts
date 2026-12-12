@@ -201,3 +201,25 @@ test('Apron seam repairs preserve shared elevations, normals, tint and detailed 
   assert.deepEqual(snapshot(),initial)
   assert.ok(cells.every(mesh=>mesh.length===12))
 })
+
+test('A turning fixture keeps precise positions, normals and independent rewind patches across full spans',()=>{
+  const damage=new Damage(empty)
+  const points:XYZ[]=Array.from({length:521},(_,i)=>[Math.cos(i)*.45,2+Math.sin(i)*.36,i/600])
+  const part=damage.section({role:'fixture',strength:.1,axis:[.72,.09,.43],hinge:[.3,1,.4],turn:-1.6,slide:[.32,-1.052,.101]},()=>damage.current)
+  const mesh=batch(damage,points,[{part,from:0,end:points.length*3}])
+  const pristine=mesh.snapshot()
+  damage.impact(new Vector3(0,2,0),2,2)
+  const dent=mesh.position.array.slice()
+  assert.ok(part.failed)
+  damage.update(.23)
+  const expected=dent.slice(),normal=pristine[2].slice()
+  for(let i=0;i<dent.length;i+=3){
+    new Vector3().fromArray(dent,i).applyMatrix4(part.matrix).toArray(expected,i)
+    new Vector3().fromArray(normal,i).applyQuaternion(part.spin).toArray(normal,i)
+  }
+  assert.deepEqual(mesh.position.array,expected)
+  assert.deepEqual(mesh.normal.array,normal)
+  damage.impact(new Vector3(.1,2,.1),.7,1.3)
+  damage.restore([])
+  assert.deepEqual(mesh.snapshot(),pristine)
+})

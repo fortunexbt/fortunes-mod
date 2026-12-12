@@ -1,0 +1,312 @@
+import assert from 'node:assert/strict'
+import { test, type TestContext } from 'node:test'
+import { freshBay } from './scene.ts'
+import { construct, copyAssembly } from '../src/sim/assembly.ts'
+import { blueprint, placeBlueprint, validBlueprint } from '../src/sim/blueprint.ts'
+import type { Item } from '../src/sim/catalog.ts'
+import { adjust, controlLabel, phase } from '../src/sim/circuit.ts'
+import { controlSeat } from '../src/sim/driver.ts'
+import { Explorer } from '../src/sim/explorer.ts'
+import { Hand, tools } from '../src/sim/hand.ts'
+import { heading, quat, v, vec } from '../src/sim/kit.ts'
+import { Timeline } from '../src/sim/record.ts'
+import type { Piece } from '../src/sim/types.ts'
+import { validSave } from '../src/storage.ts'
+
+async function bench(t:TestContext){
+  const b=await freshBay()
+  t.after(()=>b.dispose())
+  b.surface.box([130,1,130],[0,-.5,0])
+  const player=new Explorer(b,[0,.92,4])
+  const hand=new Hand(b,player),timeline=new Timeline(b,player,hand)
+  const aim=(p:Piece)=>{
+    const dir=v(p.body.translation()).sub(player.eye)
+    player.yaw=Math.atan2(-dir.x,-dir.z)
+    player.pitch=Math.atan2(dir.y,Math.hypot(dir.x,dir.z))
+    player.view(1)
+    hand.target()
+    assert.equal(hand.hover?.piece?.spec.id,p.spec.id)
+  }
+  const link=(a:Piece,c:Piece)=>b.connect(a,c,'wire',v(a.body.translation()),v(c.body.translation()))
+  const pin=(item:Item,x:number,y=1,z=0)=>b.make(item,vec([x,y,z]),quat(),undefined,true)
+  const step=(n=1)=>{for(let i=0;i<n;i++)b.step()}
+  const count=(id:Item)=>[...b.pieces.values()].filter(p=>p.spec.item===id).length
+  return {b,hand,player,timeline,aim,link,pin,step,count}
+}
+
+test('Wire links only machines, survives undo and cuts signal leads without damaging an axle or weld',async t=>{
+  const {b,hand,timeline,aim,pin,step}=await bench(t)
+  const latch=pin('switchbox',-1),fan=pin('deskFan',1),box=pin('cube',2.45)
+  const weld=b.connect(fan,box,'weld',vec([1.2,1,0]),vec([2.1,1,0]))
+  assert.ok(weld)
+  step()
+  hand.select(tools.findIndex(t=>t.id==='wire'))
+  aim(fan)
+  hand.primary()
+  assert.ok(!hand.pin)
+  aim(latch)
+  hand.primary()
+  aim(box)
+  hand.primary()
+  assert.ok(hand.pinnedPoint)
+  aim(fan)
+  hand.primary()
+  assert.equal(b.ties.size,2)
+  assert.equal(b.world.impulseJoints.len(),1)
+  assert.equal(b.assembly(latch.spec.id).length,1)
+  assert.equal(b.assembly(box.spec.id,true,true).length,3)
+  step(2)
+  aim(latch)
+  hand.interact()
+  step(2)
+  assert.equal(fan.powered,true)
+  aim(fan)
+  hand.interact()
+  assert.equal(fan.powered,true)
+  hand.primary(true)
+  assert.ok(b.ties.has(weld.id))
+  assert.equal(fan.powered,false)
+  assert.equal(b.circuits.connected(fan),false)
+  timeline.undo()
+  assert.equal(b.circuits.linked(latch,fan),true)
+  step()
+  assert.equal(fan.powered,true)
+  b.detach(fan.spec.id)
+  assert.equal(b.ties.size,1)
+  b.remove(latch)
+  assert.equal(b.circuits.attached(fan),false)
+  assert.equal(fan.powered,false)
+})
+
+test('Parallel inputs share one machine, with a single rising edge across saves and rewinds',async t=>{
+  const {b,timeline,pin,link,step,count}=await bench(t)
+  const one=pin('switchbox',2),two=pin('switchbox',4),soda=pin('vending',0)
+  assert.ok(link(one,soda))
+  assert.ok(!link(one,soda))
+  assert.ok(link(two,soda))
+  adjust(b,one)
+  step(8)
+  const high=JSON.parse(JSON.stringify(timeline.save()))
+  assert.ok(validSave(high))
+  assert.equal(count('soda'),1)
+  adjust(b,two)
+  step()
+  adjust(b,one)
+  step(6)
+  assert.equal(count('soda'),1)
+  adjust(b,two)
+  step()
+  adjust(b,two)
+  step()
+  assert.equal(count('soda'),2)
+  b.restore(high.data.world)
+  step(10)
+  assert.equal(count('soda'),1)
+  const saved=b.capture()
+  const restored=b.pieces.get(soda.spec.id)
+  assert.ok(restored)
+  b.circuits.cut(restored)
+  b.restore(saved)
+  step(3)
+  assert.equal(count('soda'),1)
+  assert.equal(b.pieces.get(soda.spec.id)?.powered,true)
+})
+
+test('Interval timer changes rate and preserves phase, settings and its gate on a rewind',async t=>{
+  const {b,step,count,timeline}=await bench(t)
+  const [,writer,button,clock]=construct(b,'overtime',vec([0,.61,0]),quat(),undefined,true)
+  step(45)
+  assert.equal(clock.powered,false)
+  assert.equal(count('form'),0)
+  adjust(b,button)
+  for(let i=0;i<3;i++)adjust(b,clock)
+  assert.equal(controlLabel(clock),'0.5 s')
+  step(90)
+  assert.equal(count('form'),3)
+  const saved=b.capture(),tick=phase(clock,b.time)
+  step(30)
+  assert.equal(count('form'),4)
+  adjust(b,clock)
+  b.circuits.cut(clock)
+  b.restore(saved)
+  assert.equal(controlLabel(clock),'0.5 s')
+  assert.equal(phase(clock,b.time),tick)
+  assert.ok(b.circuits.linked(clock,writer))
+  step(30)
+  assert.equal(count('form'),4)
+  adjust(b,button)
+  step(40)
+  assert.equal(count('form'),4)
+  assert.ok(validSave(timeline.save()))
+})
+
+test('Weight pad senses walking players and loose cargo, ignores the floor and reverses the action',async t=>{
+  const {b,player,step,pin,link,count}=await bench(t)
+  const pad=pin('pressurePad',0,.072),beacon=pin('beacon',4)
+  link(pad,beacon)
+  step(2)
+  assert.ok(!beacon.powered)
+  player.body.setTranslation(vec([0,1.04,0]),true)
+  step(4)
+  assert.ok(beacon.powered)
+  player.body.setTranslation(vec([0,1,4]),true)
+  step(4)
+  assert.ok(!beacon.powered)
+  const box=b.make('cube',vec([0,.88,0]))
+  step(60)
+  assert.equal(count('cube'),1)
+  assert.ok(beacon.powered)
+  adjust(b,pad)
+  step()
+  assert.ok(!beacon.powered)
+  b.remove(box)
+  step(2)
+  assert.ok(beacon.powered)
+})
+
+test('Beam sensor respects range and occlusion, including in its own rotated Workshop copy',async t=>{
+  const {b,step,pin,link}=await bench(t)
+  const eye=pin('photocell',2,1,0),bell=pin('beacon',5)
+  link(eye,bell)
+  const stop=pin('cube',2,1,-3)
+  const box=b.make('cube',vec([2,1,-12]))
+  step(3)
+  assert.equal(bell.powered,false)
+  assert.ok(Math.abs((b.circuits.beams.get(eye)?.end.z??0)+2.5)<.01)
+  b.remove(stop)
+  step(2)
+  assert.equal(bell.powered,false)
+  adjust(b,eye)
+  step()
+  assert.ok(bell.powered)
+  const design=JSON.parse(JSON.stringify(blueprint(b,bell)))
+  assert.ok(validBlueprint(design))
+  const copy=placeBlueprint(b,design,vec([-12,1,8]),heading(Math.PI*.5))
+  assert.equal(copy.length,2)
+  const [chime,sensor]=copy
+  assert.ok(b.circuits.linked(sensor,chime))
+  assert.equal(controlLabel(sensor),'16 m')
+  step(3)
+  assert.equal(chime.powered,false)
+  const p=v(sensor.body.translation())
+  b.make('cube',p.clone().add(vec([-4,0,0])))
+  step(2)
+  assert.ok(chime.powered)
+  b.remove(box)
+  step(2)
+  assert.equal(bell.powered,false)
+  assert.ok(chime.powered)
+  b.remove(eye)
+  assert.equal(b.circuits.beams.size,1)
+})
+
+test('Copies remap both ends and the remote signal cannot turn an unrelated chair into a vehicle',async t=>{
+  const {b,step,pin,link}=await bench(t)
+  const seat=pin('chair',-5),switchbox=pin('switchbox',1),engine=pin('thruster',2)
+  b.connect(seat,switchbox,'weld',vec([-5,1,0]),vec([1,1,0]))
+  assert.ok(link(switchbox,engine))
+  assert.equal(controlSeat(b,seat),false)
+  const [second,remote]=copyAssembly(b,engine,vec([0,0,10]))
+  assert.equal(b.circuits.linked(remote,second),true)
+  adjust(b,remote)
+  step()
+  assert.ok(second.powered)
+  assert.ok(!engine.powered)
+  assert.equal(b.assembly(engine.spec.id).length,1)
+  assert.equal(b.assembly(engine.spec.id,true,true).length,3)
+})
+
+test('Machine and world files reject duplicate, reversed, cyclic, internal and invalid control links',async t=>{
+  const {b,timeline,pin,link}=await bench(t)
+  const a=pin('switchbox',0),clock=pin('timer',1),bell=pin('beacon',2)
+  link(a,clock)
+  link(clock,bell)
+  assert.equal(link(clock,a),undefined)
+  assert.equal(link(clock,pin('timer',3)),undefined)
+  const design=blueprint(b,a)
+  const save=timeline.save()
+  assert.ok(validBlueprint(design))
+  assert.ok(validSave(save))
+  for(const field of ['a','b','internal','dial','duplicate']){
+    const d=structuredClone(design),s=structuredClone(save),world=s.data.world
+    for(const lead of [d.links[0],world.ties[0]]){
+      if(field==='a')lead.a=0
+      if(field==='b')lead.b=lead.a
+      if(field==='internal')lead.internal=true
+    }
+    if(field==='duplicate'){
+      d.links.push({...d.links[0],id:d.components.length+d.links.length+1})
+      world.ties.push({...world.ties[0],id:world.seq++})
+    }
+    if(field==='dial')d.components[1].spec.dial=world.bodies[1].spec.dial=22
+    assert.ok(!validBlueprint(d),field)
+    assert.ok(!validSave(s),field)
+  }
+})
+
+test('All circuit examples can be saved and rebuilt from any component',async t=>{
+  const {b,timeline,step}=await bench(t)
+  for(const [index,id] of (['overtime','refills','chime','broadcast'] as const).entries()){
+    const group=construct(b,id,vec([0,1,index*12]))
+    step(8)
+    for(const part of group){
+      const design=blueprint(b,part)
+      assert.ok(validBlueprint(design))
+      assert.equal(design.components.length,group.length)
+    }
+  }
+  assert.ok(validSave(timeline.save()))
+})
+
+
+test('Public access uses eight physical dial positions, follows live inputs and falls back when a camera breaks',async t=>{
+  const {b,hand,aim,timeline,pin,link,step}=await bench(t)
+  const {circuits}=b
+  const camera=pin('camera',-1)
+  const tv=pin('television',1)
+  const second=pin('camera',2)
+  const master=pin('switchbox',-2)
+  step()
+  assert.equal(circuits.source(0),second)
+  assert.ok(link(master,second))
+  assert.ok(link(master,tv))
+  step()
+  assert.ok(!second.powered&&!tv.powered)
+  assert.equal(circuits.source(0),camera)
+  aim(master)
+  hand.interact()
+  step()
+  assert.ok(second.powered&&tv.powered)
+  for(const p of [tv,second]){
+    aim(p)
+    hand.interact()
+    assert.equal(controlLabel(p),'CH 2')
+  }
+  assert.equal(circuits.source(1),second)
+  const save=timeline.save()
+  assert.ok(validSave(save))
+  const design=blueprint(b,second)
+  assert.ok(validBlueprint(design))
+  assert.equal(design.components.length,3)
+  for(let n=0;n<7;n++)adjust(b,second)
+  assert.equal(circuits.source(0),second)
+  assert.equal(circuits.source(1),undefined)
+  b.remove(second)
+  assert.equal(circuits.cameras.size,1)
+  assert.equal(circuits.source(0),camera)
+  b.remove(tv)
+  assert.equal(circuits.receivers.size,0)
+  timeline.reset(JSON.parse(JSON.stringify(save.data)))
+  assert.equal(circuits.cameras.size,2)
+  assert.equal(circuits.receivers.size,1)
+  const restored=circuits.source(1)
+  assert.ok(restored)
+  assert.equal(restored.spec.id,second.spec.id)
+  assert.equal(circuits.cut(restored),1)
+  assert.ok(restored.powered)
+  const corrupt=structuredClone(save)
+  const record=corrupt.data.world.bodies.find(p=>p.spec.id===tv.spec.id)
+  assert.ok(record)
+  record.spec.dial=8
+  assert.ok(!validSave(corrupt))
+})

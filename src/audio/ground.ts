@@ -42,6 +42,10 @@ export function ground(map:MapId,{x,y,z}:Point,roof=0){
       if(roof>.65)return 'wood'
       if(Math.abs(y-plaza)<1.65&&x> -60&&x<69&&z>42&&z<121)return 'salt'
       return 'snow'
+    case 'galleria':
+      if(Math.abs(x)>8.6&&Math.abs(x)<11.6&&z>8.5&&z<23.4&&y<6.45)return 'steel'
+      if(Math.abs(x)>22&&Math.abs(x)<36&&Math.abs(z)<34)return y>5?'cloth':'wood'
+      return 'concrete'
     case 'campo':
       if(roof>.65||Math.abs(circuit(x,z))<14)return 'concrete'
       for(const [a,b,w,d] of paving)if(Math.abs(x-a)<w*.5&&Math.abs(z-b)<d*.5)return 'concrete'

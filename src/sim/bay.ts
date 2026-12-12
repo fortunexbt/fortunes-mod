@@ -1,4 +1,7 @@
+import { breakFrame, driveDoor, swingDoor } from './construction'
+import { Circuits, isTuner } from './circuit'
 import { updateDiversion } from './props'
+import { floatLaunch } from './launch'
 import { damageCoach } from './coachwork'
 import { Chaos, device } from './chaos'
 import { Actors } from './actors'
@@ -16,6 +19,7 @@ import { unit } from './validate'
 const RESISTANCE = {glass:72, concrete:1100, brick:450, steel:1690, wood:320}
 const DENSITY = {glass:67, concrete:185, brick:137, steel:150, wood:72}
 const FLOAT:Record<Matter,number>={glass:.31,concrete:.39,brick:.53,steel:.29,wood:1.75,cloth:1.36,rubber:1.86,plastic:1.6,foam:3.7}
+const identity=quat()
 const GRAVITY=12.4
 export const MARK_LIMIT=1050
 export const RUBBLE_LIMIT=215
@@ -65,7 +69,8 @@ export class Bay {
   readonly world = new R.World({x:0,y:-GRAVITY,z:0})
   readonly messages = new R.EventQueue(true)
   readonly pieces = new Map<number,Piece>()
-  readonly ties = new Map<number,{joint:R.ImpulseJoint; spec:Tie}>()
+  readonly ties = new Map<number,{joint?:R.ImpulseJoint;spec:Tie}>()
+  readonly circuits=new Circuits(this)
   private savedTies?:Tie[]
   readonly byBody = new Map<number,Piece>()
   readonly foundation = this.world.createRigidBody(R.RigidBodyDesc.fixed())
@@ -100,20 +105,24 @@ export class Bay {
     this.messages.free()
     this.world.free()
   }
-  private movingSurface(shapes:R.ColliderDesc[],grip:number){
+  readonly treads=new Set<R.RigidBody>()
+  private movingSurface(shapes:R.ColliderDesc[],grip:number,kind?:'tread'){
     const body=this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased())
+    if(kind==='tread')this.treads.add(body)
     for(const shape of shapes)this.world.createCollider(shape.setDensity(0).setFriction(grip),body)
-    let previous:Vector3|undefined
+    const pos=v(),current=v()
     let orientation:Quaternion|undefined
     return (p:XYZ,r:XYZ)=>{
-      const pos=vec(p),q=rotation(r)
+      const q=r[0]||r[1]||r[2]?rotation(r):identity
       // A parked platform is ordinary ground. Leaving a resting floor
       // kinematic can trap a walking capsule on repeated tangent contacts.
-      const parked=previous?.equals(pos)&&orientation?.equals(q)
+      const parked=orientation?.equals(q)&&pos.x===p[0]&&pos.y===p[1]&&pos.z===p[2]
+      pos.fromArray(p)
       if(parked&&body.isFixed())return
       if(parked)body.setBodyType(R.RigidBodyType.Fixed,true)
       else if(body.isFixed())body.setBodyType(R.RigidBodyType.KinematicPositionBased,true)
-      if(!previous||parked||v(body.translation()).distanceToSquared(pos)>9){
+      body.translation(current)
+      if(!orientation||parked||current.distanceToSquared(pos)>9){
         body.setTranslation(pos,true)
         body.setRotation(q,true)
       }
@@ -121,7 +130,6 @@ export class Bay {
         body.setNextKinematicTranslation(pos)
         body.setNextKinematicRotation(q)
       }
-      previous=pos
       orientation=q
     }
   }
@@ -134,9 +142,9 @@ export class Bay {
     movingMesh:(vertices,indices,grip=.86)=>this.movingSurface([
       R.ColliderDesc.trimesh(vertices,indices,R.TriMeshFlags.FIX_INTERNAL_EDGES_TWO_SIDED)
     ],grip),
-    movingBoxes:(boxes,grip=.86)=>this.movingSurface(boxes.map(({size,center,rotation:angles})=>
+    movingBoxes:(boxes,grip=.86,kind)=>this.movingSurface(boxes.map(({size,center,rotation:angles})=>
       R.ColliderDesc.cuboid(size[0]/2,size[1]/2,size[2]/2).setTranslation(...center).setRotation(rotation(angles))
-    ),grip),
+    ),grip,kind),
     box:(size,center,angles,grip=.79)=>{
       const collider=this.world.createCollider(R.ColliderDesc.cuboid(size[0]/2,size[1]/2,size[2]/2)
         .setDensity(0).setFriction(grip).setTranslation(...center).setRotation(rotation(angles)),this.foundation)
@@ -185,12 +193,13 @@ export class Bay {
       .setAngularDamping(spec.human?1.25:spec.item==='shard'?.49:spec.item==='buoy'?1.5:.21)
     const body=this.world.createRigidBody(desc)
     const piece: Piece={
-      spec,body,health:1,powered:spec.item==='buoy'||spec.item==='spring',
+      spec,body,health:1,powered:spec.item==='buoy'||spec.item==='spring'||isTuner(spec.item),
       previous:position.clone(),prevRot:orientation.clone(), prevVel:v(),
       lastImpact:-1,lastSplash:-1,lastBounce:-1
     }
     attachShapes(this.world,piece)
     this.pieces.set(spec.id,piece)
+    this.circuits.add(piece)
     this.byBody.set(body.handle,piece)
     if(piece.fork)this.byBody.set(piece.fork.carriage.handle,piece)
     if(spec.item==='shard')this.rubble.add(spec.id)
@@ -231,13 +240,14 @@ export class Bay {
   }
   detach(id:number,includeInternal=false) {
     for(const [key,{spec}] of this.ties){
-      if((includeInternal||!spec.internal)&&(spec.a===id||spec.b===id))this.unlink(key)
+      if((includeInternal||!spec.internal&&spec.type!=='wire')&&(spec.a===id||spec.b===id))this.unlink(key)
     }
   }
   unlink(key:number){
     const link=this.ties.get(key)
     if(!link)return
-    if(link.joint.isValid())this.world.removeImpulseJoint(link.joint,true)
+    if(link.joint?.isValid())this.world.removeImpulseJoint(link.joint,true)
+    if(link.spec.type==='wire')this.circuits.unwire(link.spec)
     this.ties.delete(key)
     this.savedTies=undefined
   }
@@ -251,6 +261,7 @@ export class Bay {
       this.world.removeRigidBody(p.fork.carriage)
     }
     this.byBody.delete(p.body.handle)
+    this.circuits.remove(p)
     this.pieces.delete(id)
     this.rubble.delete(id)
     this.destroyQueue.delete(p)
@@ -258,7 +269,7 @@ export class Bay {
     if(!transient&&p.spec.item!=='shard')this.removeMarks(id)
     for(const listener of this.onRemove)listener(p)
   }
-  assembly(id:number, includeInternal=true){
+  assembly(id:number,includeInternal=true,wired=false){
     const members=new Set([id])
     const parts:Piece[]=[]
     for(const n of members){
@@ -266,7 +277,7 @@ export class Bay {
       if(!piece)continue
       parts.push(piece)
       for(const {spec} of this.ties.values()){
-        if(!includeInternal&&spec.internal)continue
+        if(!includeInternal&&spec.internal||!wired&&spec.type==='wire')continue
         if(spec.a===n&&spec.b)members.add(spec.b)
         if(spec.b===n&&spec.a)members.add(spec.a)
       }
@@ -293,6 +304,12 @@ export class Bay {
   }
   private bind(spec:Tie){
     if(this.ties.size>=TIE_LIMIT||this.ties.has(spec.id))return
+    if(spec.type==='wire'){
+      if(!this.circuits.wire(spec))return
+      this.ties.set(spec.id,{spec})
+      this.savedTies=undefined
+      return spec
+    }
     const a=spec.a?this.pieces.get(spec.a)?.body:this.foundation
     const b=spec.b?this.pieces.get(spec.b)?.body:this.foundation
     if(!a||!b||a===b)return
@@ -312,6 +329,10 @@ export class Bay {
     }
     const joint=this.world.createImpulseJoint(def,a,b,true)
     if((spec.type==='weld'||spec.type==='axle'||spec.type==='socket')&&spec.a&&spec.b)joint.setContactsEnabled(false)
+    if(spec.type==='axle'&&this.pieces.get(spec.a)?.spec.item==='bayArch'){
+      const leaf=this.pieces.get(spec.b)
+      if(leaf?.spec.item==='bayLeaf')driveDoor(joint,leaf.powered)
+    }
     if(spec.type==='axle'&&spec.internal){
       const bone=this.pieces.get(spec.b)?.spec.human?.bone
       if(bone==='elbow'||bone==='calf'){
@@ -403,11 +424,13 @@ export class Bay {
     this.effect('smash',point,clamp(power/(spec.strength||1),.7,2),direction,p)
     this.broken(p)
     this.remove(p)
-    const volume=spec.size.reduce((a,b)=>a*b,1)
     const count=Math.min(this.fracturesThisStep<4?(spec.material==='glass'?11:spec.material==='wood'?7:8):4,38-this.shardsThisStep)
     this.fracturesThisStep++
     if(count<3)return
-    const pieces=fracture(spec.size,hit,spec.material,spec.id*439+Math.round(this.time*10),count)
+    const seed=spec.id*439+Math.round(this.time*10)
+    const frame=breakFrame(spec,hit,seed,count)
+    const pieces=frame??fracture(spec.size,hit,spec.material,seed,count)
+    const volume=frame?frame.reduce((sum,f)=>sum+f.volume,0):spec.size.reduce((a,b)=>a*b,1)
     let shardIndex=0
     for(const {center,triangles,volume:vol,size} of pieces){
       if(this.rubble.size>=RUBBLE_LIMIT){
@@ -568,7 +591,10 @@ export class Bay {
     const {body,spec}=p
     const center=p.previous
     const velocity=p.prevVel
+    if(spec.item==='launch')return floatLaunch(this,p)
     const height=spec.size[1]
+    // Even the two wave crests combined stay below ten centimetres.
+    if(!p.powered&&spec.item!=='form'&&!this.settings.gust&&center.y-height*.5>SEA_LEVEL+.1)return
     const water=SEA_LEVEL+.056*Math.sin(center.x*.65+this.wave)+.04*Math.sin(center.z*1.12-this.wave*1.17)
     const submerged=clamp((water-center.y)/height+.5,0,1)
     if(submerged>0){
@@ -636,12 +662,14 @@ export class Bay {
     this.shardsThisStep=0
     this.fracturesThisStep=0
     for(const step of this.stepListeners)step(STEP)
+    this.circuits.update()
     if(this.settings.cycle)this.settings.night=.5+.5*Math.sin(this.time*.021-Math.PI*.5)
     if(this.activeGravity!==this.settings.gravity){
       this.activeGravity=this.settings.gravity
       this.world.gravity.y=-GRAVITY*this.activeGravity
       for(const p of this.pieces.values())if(p.body.isDynamic())p.body.wakeUp()
     }
+    const spin=v()
     for(const p of this.pieces.values()){
       if(p.powered){
         if(p.spec.item==='vortex')this.gravityWell(p)
@@ -657,7 +685,7 @@ export class Bay {
         continue
       }
       if(p.prevVel.lengthSq()>110*110)p.body.setLinvel(v(p.prevVel).setLength(104),true)
-      const spin=v(p.body.angvel())
+      p.body.angvel(spin)
       // A 47 cm wheel needs over 100 radians per second at full speed.
       const limit=p.spec.item==='tire'?125:36
       if(spin.lengthSq()>limit*limit)p.body.setAngvel(spin.setLength(limit-1),false)
@@ -677,6 +705,7 @@ export class Bay {
   }
   capture():SceneState {
     const bodies:BodyState[]=[]
+    const t=v(),r=quat(),l=v(),a=v()
     for(const piece of this.pieces.values()){
       const {body,spec,powered,health}=piece
       const fixed=body.isFixed()
@@ -685,7 +714,10 @@ export class Bay {
         bodies.push(cached)
         continue
       }
-      const t=body.translation(),r=body.rotation(),l=body.linvel(),a=body.angvel()
+      body.translation(t)
+      body.rotation(r)
+      body.linvel(l)
+      body.angvel(a)
       const b:BodyState={spec,state:[t.x,t.y,t.z,r.x,r.y,r.z,r.w,l.x,l.y,l.z,a.x,a.y,a.z,health,+powered,+fixed,+body.isSleeping()]}
       if(piece.fork)b.forks=piece.fork.capture()
       if(fixed)this.staticCache.set(piece,b)
@@ -736,7 +768,7 @@ export class Bay {
     for (const entry of frame.bodies){
       const {spec,state:s}=entry
       let p=this.pieces.get(spec.id)
-      if(p&&this.staticCache.get(p)===entry&&p.body.isFixed())continue
+      if(p&&this.staticCache.get(p)===entry&&p.body.isFixed()&&p.powered===!!s[14])continue
       pos.fromArray(s)
       rot.fromArray(s,3)
       if(!p)p=this.insert(spec,pos,rot,!!s[15])
@@ -752,6 +784,7 @@ export class Bay {
       p.body.setAngvel(velocity.fromArray(s,10),true)
       p.fork?.reset(entry.forks)
       p.health=s[13]
+      if(spec.item==='bayLeaf'&&p.powered!==!!s[14])swingDoor(this,p,!!s[14])
       p.powered=!!s[14]
       p.controlled=false
       p.lastBounce=p.lastImpact=p.lastSplash=-1

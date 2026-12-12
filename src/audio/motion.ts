@@ -63,23 +63,24 @@ export class Motion {
   private vehicle(ride:Ride|undefined,rain:number,cockpit:boolean) {
     const m=this.mix,t=m.time,b=this.loop,r=m.slow
     const speed=ride?.speed??0,rpm=ride?unit(ride.rpm):0,level=unit(speed/37)
-    const estate=ride?.p.spec.item==='wagon'
+    const estate=ride?.p.spec.item==='wagon',launch=ride?.p.spec.item==='launch'
     const forks=ride?.p.fork,machine=ride?.machine
     const wheels=machine?.axles??0
-    const byRoad=ride&&ride.ground>0
+    const byRoad=ride&&!launch&&ride.ground>0
     const surface=byRoad?ground(m.map,ride.p.previous,m.roof):'concrete'
     const powder=surface==='snow'||surface==='salt',ice=surface==='ice',turf=surface==='grass'
     const soft=powder||turf
+    const plane=ride?.p.spec.item==='avion'
     const car=!!forks||estate||ride?.p.spec.item==='buggy',jet=ride?.p.spec.item==='jet'
     const boost=ride?.boosting?1:0
     const contact=ride?unit(ride.ground/(machine?Math.max(1,wheels*.67):2)):0
     const slip=(ride?.slipping??0)*contact
     const worn=ride?1-unit(ride.p.health):0
     const gear=speed<8?1:speed<16?2:speed<25?3:speed<35?4:5
-    const engine=(forks?32+rpm*39+speed*2.7:estate?33+rpm*46+speed*8.6/gear:38+rpm*113+level*38)*r
+    const engine=(plane?29+rpm*87:launch?31+rpm*127+Math.sin(t*21)*1.6:forks?32+rpm*39+speed*2.7:estate?33+rpm*46+speed*8.6/gear:38+rpm*113+level*38)*r
     const load=1+boost*.29
-    const motor=car?(.033+rpm*.083)*load:wheels?(.012+rpm*.064+level*.019)*load:0
-    const road=contact*Math.sqrt(level)*(car||wheels?1:machine?.68:0)
+    const motor=plane?(.039+rpm*.074)*load:launch?(.032+rpm*.076)*load:car?(.033+rpm*.083)*load:wheels?(.012+rpm*.064+level*.019)*load:0
+    const road=contact*Math.sqrt(level)*(car||plane||wheels?1:machine?.68:0)
     const drag=1+Math.sin(t*23+Math.sin(t*11))*(.015+.025*worn)
     const rate=forks?.pump??0
     const tilt=forks?unit(Math.abs(forks.angle-forks.prevAngle)*83):0
@@ -111,14 +112,15 @@ export class Motion {
     }
     const thrust=machine?this.thrust*(.29+rpm*.71)*load:0
     const lift=machine?this.lift*(.35+rpm*.42+level*.27):0
-    b.exhaust(.147*thrust,(354+621*rpm)*r,.23,.073)
+    const wash=launch?ride.ground*unit(level*.96+Math.abs(ride.throttle??0)*rpm*.58):0
+    b.exhaust(.147*thrust+wash*.073,(launch?201+322*rpm:354+621*rpm)*r,.23,.073)
     b.driveFan(.036*thrust,(78+93*rpm)*r,-.13,.061)
     b.fabric(.068*lift*(1+.14*Math.sin(t*7.7)),(611+level*243)*r,.21,.23)
-    const fan=jet?(.084+rpm*.079)*load:0
+    const fan=plane?(.034+rpm*.061)*load:jet?(.084+rpm*.079)*load:0
     const bladeBeat=1+.088*Math.sin((ride?.spin??0)*2)
     b.turbine(fan*.56,(55+rpm*62)*r,.04,.134)
-    b.blades(fan*bladeBeat,(186+rpm*218)*r,-.41,.054)
-    b.jet(fan*.73,(755+rpm*982)*r,.48,.136)
+    b.blades(fan*bladeBeat,(plane?62+rpm*127:186+rpm*218)*r,-.41,.054)
+    b.jet(fan*.73+wash*.078,(755+rpm*982)*r,launch?side:.48,.136)
     if(ride){
       const item=ride.p.spec.item
       const seating=item==='toilet'?'ceramic':item==='sofa'?'cloth':item==='cart'?'rattle':'hinge'
@@ -237,7 +239,7 @@ export class Motion {
       const distance=this.ray.length(),side=m.pan(previous,distance)
       const radial=(prevVel.dot(this.ray)-player.velocity.dot(this.ray))/(distance+.16)
       const ratio=343/(343+Math.max(-125,Math.min(125,radial)))
-      const jet=spec.item==='jet',load=unit(guest.rpm),road=unit(guest.speed/29)
+      const jet=spec.item==='jet'||spec.item==='avion',load=unit(guest.rpm),road=unit(guest.speed/29)
       const reach=1/(1+distance*distance/279)
       const motor=guest.machine&&!guest.machine.axles?0:(.049+.067*load)
       b.guestMotor(motor*reach,(jet?56+64*load:37+107*load+32*road)*ratio*m.slow,side,.067)

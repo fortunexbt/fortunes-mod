@@ -31,6 +31,12 @@ try{
   await screen('home')
   assert.ok(await page.title().then(title=>title.includes('Fortune’s Mod')))
   assert.ok(await page.evaluate(()=>!('yard' in window)))
+  assert.equal(await page.locator('.edition').textContent(),'v'+JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).version)
+  await click('places')
+  await screen('places')
+  assert.equal(await page.locator('[data-cmd="world"]').count(),5)
+  await click('back')
+  await screen('home')
   console.log('Title loaded')
   if(process.platform==='linux'){
     // Software rasterizers spend several seconds per frame on the large shadow map.
@@ -45,7 +51,7 @@ try{
   await key('q')
   await screen('inventory')
   const count=await page.locator('[data-cmd=spawn]').count()
-  assert.ok(count>=86,'Missing props')
+  assert.ok(count>=109,'Missing props')
   await page.getByLabel('Find a prop').fill('crate')
   await click('spawn','crate')
   await screen('game')

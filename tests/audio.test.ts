@@ -32,6 +32,9 @@ test('terrain foley follows the map surface, including the dry garage and submer
   assert.equal(at('alpine',50.2,54,60),'cloth')
   assert.equal(at('district',-112,0,23),'grass')
   assert.equal(at('district',0,0,25),'concrete')
+  assert.equal(at('galleria',-10.2,2,15),'steel')
+  assert.equal(at('galleria',29,6,25),'cloth')
+  assert.equal(at('galleria',0,0,0),'concrete')
   assert.equal(at('campo',0,0,52),'concrete')
   assert.equal(at('campo',-232,0,116),'concrete')
   assert.equal(at('campo',-110,0,63),'grass')
@@ -41,7 +44,7 @@ test('terrain foley follows the map surface, including the dry garage and submer
 })
 
 test('port wildlife and surf stay at sea, and snowstorms have no rain or thunder',()=>{
-  for(const map of ['bay','district','alpine','campo'] as const){
+  for(const map of ['bay','district','alpine','campo','galleria'] as const){
     const {m,mixer,spatial,direct}=recorder(map)
     const scene=new Ambience(m)
     const weather={rain:map==='alpine'?1:0,gust:.15,night:0}
@@ -58,6 +61,12 @@ test('port wildlife and surf stay at sea, and snowstorms have no rain or thunder
     assert.equal(sounds.has('splash'),map==='bay')
     if(map==='district')assert.ok(sounds.has('bogie')&&sounds.has('brake'))
     if(map==='alpine')assert.ok(sounds.has('fissure')&&!sounds.has('spray')&&!sounds.has('thunder'))
+    if(map==='galleria'){
+      assert.ok(sounds.has('closing')&&!sounds.has('token'))
+      mixer.ear.set(28,7,25.5)
+      scene.update(player,0)
+      assert.ok(spatial.includes('token'))
+    }
     if(map==='campo'){
       assert.ok(sounds.has('thrush')||sounds.has('finch'))
       assert.ok(!sounds.has('cricket'))
