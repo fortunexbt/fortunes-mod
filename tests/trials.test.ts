@@ -925,7 +925,8 @@ test('Galleria Aurora field tests use the building, the machines and the beams',
 
   await t.test('Set a crate down and leave the pressure pad powered',()=>{
     start('nightShift')
-    assert.equal(hand.hover?.piece?.spec.item,'crate')
+    const crate=hand.hover?.piece
+    assert.ok(crate&&crate.spec.item==='crate')
     hand.primary()
     aim(run.goal.clone().setY(.89).toArray())
     hand.wheel(3.2)
@@ -933,6 +934,7 @@ test('Galleria Aurora field tests use the building, the machines and the beams',
     hand.end()
     step(150)
     won()
+    assert.equal(crate.health,1)
   })
 
   await t.test('Breaking the wrong side loses the round. Retry with precision',()=>{

@@ -4,7 +4,7 @@ import type { Pavement, RoadPatch } from './pavement'
 
 export type Collapse = (point:Vector3,material:'glass'|'concrete'|'wood'|'steel'|'brick',force:number)=>void
 
-type Role='fixed'|'rail'|'fixture'|'palm'|'pane'|'leg'|'gantry'|'mast'|'sling'|'rope'|'hook'|'core'|'crown'|'lift'|'jack'|'landmark'|'shed'
+type Role='fixed'|'rail'|'fixture'|'cabinet'|'palm'|'pane'|'leg'|'gantry'|'mast'|'sling'|'rope'|'hook'|'core'|'crown'|'lift'|'jack'|'landmark'|'shed'
 export type Failure = {
   role: Role
   strength: number

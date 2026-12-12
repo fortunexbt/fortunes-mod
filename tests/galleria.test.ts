@@ -101,10 +101,12 @@ test('Galleria Aurora · after closing',async t=>{
     assert.equal(id(32.45,7.1,z),undefined)
     bay.restore(from);tick()
     assert.deepEqual(pose(),['saturno',undefined])
+    const debris=bay.rubble.size
     bay.strike(new Vector3(34.344,7.1,z),4,.72)
     for(let i=0;i<70;i++)bay.step()
     tick()
     const to=bay.capture()
+    assert.equal(bay.rubble.size,debris)
     assert.deepEqual(pose(),[undefined,'saturno'])
     bay.restore(from);tick()
     assert.deepEqual(pose(),['saturno',undefined])

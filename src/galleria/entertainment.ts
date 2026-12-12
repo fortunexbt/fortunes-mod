@@ -30,6 +30,7 @@ function cabinet(shop:Store,u:number,d:number,kind:number) {
     c.scale(w/320,h/240)
     cartridge(id,125+kind).draw(c)
   },0)
+  // This case falls in one piece. A second shattered copy would cover the controls.
   shop.topple(u,d,()=>{
     const surface=g.damage.original
     let bank=cabinets.get(surface)
@@ -55,7 +56,7 @@ function cabinet(shop:Store,u:number,d:number,kind:number) {
     }
     shop.box(u,.593,d-.661,.247,.405,.064,p.ink)
     shop.box(u,.717,d-.708,.104,.051,.041,p.coral,'red')
-  },1.21)
+  },1.21,'cabinet')
 }
 
 export function arcade(shop:Store) {

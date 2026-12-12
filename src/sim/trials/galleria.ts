@@ -117,10 +117,11 @@ function dive(field:Trials,t:Trial):TestStep{
 function nightShift(field:Trials):TestStep{
   const {bay,hand,goal,normal}=field
   normal.copy(up)
-  const pad=bay.make('pressurePad',goal,heading(0),0x25889c,true)
-  const lamp=bay.make('beacon',goal.clone().add(new Vector3(0,.15,-1.34)),heading(0),0xff7c12,true)
-  const box=bay.make('crate',vec([-50,.645,-32.8]),heading(0),0xf0941c)
-  bay.connect(pad,lamp,'wire',goal.clone().addScaledVector(up,.072),v(lamp.body.translation()))
+  // Sink the housing into the loading dock so the crate can clear the lip.
+  const pad=bay.make('pressurePad',goal.clone().setY(-.014),heading(0),0x25889c,true)
+  const lamp=bay.make('beacon',goal.clone().add(new Vector3(0,.15,-1.66)),heading(0),0xff7c12,true)
+  const box=bay.make('crate',vec([-50,.645,-32.48]),heading(0),0xf0941c)
+  bay.connect(pad,lamp,'wire',v(pad.body.translation()).addScaledVector(up,.072),v(lamp.body.translation()))
   field.aimAt(v(box.body.translation()))
   let since=0
   return ()=>{

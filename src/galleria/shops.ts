@@ -28,8 +28,8 @@ export class Store {
   prop(item:Item,u:number,y:number,d:number,angle=0,tint?:number) {
     this.town.prop(item,this.at(u,y,d),this.s*Math.PI*.5+angle,tint)
   }
-  topple(u:number,d:number,build:()=>void,strength=1.6) {
-    this.g.damage.section({role:'fixture',strength,hinge:this.at(u,0,d-.45),axis:[0,0,this.s],turn:1.481,seconds:.787,material:'wood'},build)
+  topple(u:number,d:number,build:()=>void,strength=1.6,role:'fixture'|'cabinet'='fixture') {
+    this.g.damage.section({role,strength,hinge:this.at(u,0,d-.45),axis:[0,0,this.s],turn:1.481,seconds:.787,material:'wood'},build)
   }
   counter(u:number,d:number,w:number,color:number) {
     this.topple(u,d,()=>{
