@@ -8,6 +8,7 @@ import { STEP, vec } from '../src/sim/kit.ts'
 import { type FieldSave, type Snapshot, Timeline } from '../src/sim/record.ts'
 import type { Site } from '../src/sim/routes.ts'
 import { neutral } from '../src/sim/types.ts'
+import type { World } from '../src/locations.ts'
 import type { Station } from '../src/station/index.ts'
 import type { XYZ } from '../src/world-contract.ts'
 
@@ -32,8 +33,9 @@ export async function freshBay(){
   return new Bay()
 }
 
-export async function scene(map:FieldSave['map']='bay'){
+export async function scene(map:FieldSave['map']='bay',{mirror}:{mirror?:(b:Bay,p:Explorer)=>Hand}={}){
   const bay=await freshBay()
+  bay.mirror=!!mirror
   const descriptor=Object.getOwnPropertyDescriptor(globalThis,'document')
   const hooks=registerHooks({load(url,context,nextLoad){
     if(url.endsWith('.webp?inline'))return {format:'module',source:'export default ""',shortCircuit:true}
@@ -58,11 +60,23 @@ export async function scene(map:FieldSave['map']='bay'){
   bay.surroundings.push(...areas)
   bay.loads.prepare(bay.pieces)
   const player=new Explorer(bay,start.pos)
-  const hand=new Hand(bay,player)
+  const hand=mirror?mirror(bay,player):new Hand(bay,player)
   const timeline=new Timeline(bay,player,hand)
   const controls=neutral()
   player.teleport(vec(start.pos),start.yaw,map==='bay'?-.073:start.pitch)
   bay.onStep=()=>{player.view(1);player.step(controls);hand.step()}
+  const world:World={id:map,bay,player,hand,timeline,controls,remote:!!mirror,ear:0,looks:[],
+    play(){},
+    stopInput(all=true){
+      Object.assign(controls,neutral())
+      hand.firing=false
+      hand.charge=-1
+      hand.release()
+      player.grapple=undefined
+      timeline.finish()
+      for(const p of timeline.others)if(all||!p.online)p.stop()
+    }}
+  bay.emit=e=>{world.play(e);world.onEffect?.(e)}
   const tick=(afterPhysics?:()=>void)=>{
     bay.step()
     afterPhysics?.()
@@ -76,8 +90,9 @@ export async function scene(map:FieldSave['map']='bay'){
     player.view(1)
     hand.target()
   }
-  tick()
-  return {bay,player,hand,timeline,controls,areas,tick,aim}
+  // A mirror never steps.
+  if(!mirror)tick()
+  return Object.assign(world,{areas,tick,aim})
 }
 
 export function verifySnapshot(saved:Snapshot,live:Snapshot){

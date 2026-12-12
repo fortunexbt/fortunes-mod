@@ -56,19 +56,19 @@ export class Foley {
   private readonly fields:FieldAudio
   constructor(private mix:Mixer){this.fields=new FieldAudio(mix)}
 
-  horn(item:Item){
+  horn(item:Item,gain=1){
     const m=this.mix,t=m.time
-    if(!m.fxOn||t<this.nextHorn)return
+    if(!m.fxOn||t<this.nextHorn||gain<=0)return
     this.nextHorn=t+.21
     if(item==='chair'||item==='sofa'||item==='toilet'||item==='cart'){
       const pitch=item==='toilet'?.69:item==='sofa'?.78:item==='chair'?1.39:1.13
       const sound=item==='toilet'?'ceramic':item==='sofa'?'squeak':item==='chair'?'hinge':'bell'
-      m.play(m.world,'honk',.165,pitch*m.slow,t)
-      m.play(m.world,sound,.147,pitch*m.slow,t+.095,.123)
+      m.play(m.world,'honk',.165*gain,pitch*m.slow,t)
+      m.play(m.world,sound,.147*gain,pitch*m.slow,t+.095,.123)
       return
     }
-    m.play(m.world,'honk',.225,(item==='launch'?.61:item==='wagon'?.87:item==='jet'?1.39:item==='forklift'?1.14:1)*m.slow,t)
-    if(item==='jet')m.play(m.world,'pip',.091,1.3,t+.12)
+    m.play(m.world,'honk',.225*gain,(item==='launch'?.61:item==='wagon'?.87:item==='jet'?1.39:item==='forklift'?1.14:1)*m.slow,t)
+    if(item==='jet')m.play(m.world,'pip',.091*gain,1.3,t+.12)
   }
 
   ui(kind:Cue){

@@ -108,7 +108,7 @@ export class CameraRig {
         }
         if(!cockpit&&!flying&&!lifting){
           // Keep the landing in view when the road falls away behind the car.
-          const velocity=p.body.linvel()
+          const velocity=p.prevVel
           const ahead=-Math.sin(yaw)*velocity.x-Math.cos(yaw)*velocity.z
           const slope=Math.atan2(velocity.y,Math.max(ahead,1))
           pitch+=clamp(slope*.88,-.62,.105)*clamp((ahead-3)/9,0,1)

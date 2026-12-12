@@ -232,7 +232,12 @@ export class Motion {
         .play('hinge',.41,between(.81,1.14),.025)
     }
     this.rocker=rocker
-    const guest=player.fleet.partner?.current
+    // Two voices follow the nearest partner's vehicle.
+    let guest:Ride|undefined,near=Infinity
+    for(const f of player.fleet.crew){
+      const ride=f.current,d=ride?ride.p.previous.distanceToSquared(m.ear):Infinity
+      if(d<near){guest=ride;near=d}
+    }
     if(guest){
       const {previous,prevVel,spec}=guest.p
       this.ray.subVectors(previous,m.ear)

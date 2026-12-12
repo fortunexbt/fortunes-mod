@@ -2,6 +2,7 @@ import type { Play } from './play'
 import { catalog, parts } from './sim/catalog'
 import { clamp } from './sim/kit'
 import { controlAction } from './sim/circuit'
+import type { Outcome } from './sim/partner'
 import { neutral } from './sim/types'
 import { icon, key } from './ui/icons'
 import { toy } from './ui/library'
@@ -80,18 +81,19 @@ export class SecondInput{
   }
 
   key(code:string,down:boolean){
-    if(!Object.hasOwn(keys,code)||this.app.screen!=='game'||!this.app.scene.timeline.guest)return false
+    if(!Object.hasOwn(keys,code)||this.app.screen!=='game'||!this.app.scene.second)return false
     this.press(keys[code],down,false)
     return true
   }
   private press(action:string,down:boolean,pad:boolean){
     const {app}=this
     const {timeline,second}=app.scene
-    if(!second||!timeline.guest||!action)return
+    const guest=timeline.guest
+    if(!second||!guest||!action)return
     const {hand:h,player:p}=second
     const held=pad?this.padHeld:this.held
     if(!down){
-      if(held.delete(action)&&action==='primary'&&!this.tray)h.end()
+      if(held.delete(action)&&action==='primary'&&!this.tray)guest.act({verb:'end'})
       return
     }
     if(held.has(action))return
@@ -107,7 +109,7 @@ export class SecondInput{
     }
     if(this.tray){
       if(action==='primary'||action==='jump'||action==='use'){
-        h.placing(catalog[this.index])
+        guest.act({verb:'spawn',item:catalog[this.index]})
         if(pad&&action==='jump'){
           // Selecting a prop with A should not also jump.
           held.delete(action)
@@ -121,47 +123,33 @@ export class SecondInput{
       else if(action==='alt')this.tray=false
       return
     }
+    const done=(out:Outcome)=>{
+      if(out.note)this.show(out.note)
+      if(out.clear)second.rig.clear()
+      if(out.view)second.thirdPerson=!second.thirdPerson
+    }
     if(action==='stunt'||p.tumbling&&action==='use'){
-      timeline.edit()
-      h.cancel()
-      if(p.tumbling)p.recover()
-      else if(!p.dive(app.runtime.prefs.avatar==='foreman'?'auditor':'foreman'))this.show('No room to dive')
-      second.rig.clear()
+      guest.look={avatar:app.runtime.prefs.avatar==='foreman'?'auditor':'foreman',outfit:-1}
+      done(guest.act({verb:'stunt'}))
       return
     }
     if(p.tumbling)return
-    p.view(1)
-    h.target()
     const ride=p.fleet.current
     switch(action){
-      case 'primary':
-        if(ride)app.runtime.audio.horn(ride.p.spec.item)
-        else h.primary()
-        break
-      case 'alt':if(!ride)h.primary(true);break
-      case 'throw':if(!ride?.p.fork)h.launch();break
-      case 'turn':h.tapRotate();break
-      case 'use':
-        if(h.stamp){
-          h.snap=!h.snap
-          h.target()
-          this.show(h.snap?'Snap on · 25 cm / 15°':'Free placement')
-        }else h.interact()
-        break
-      case 'fly':
-        h.cancel()
-        p.toggleFlight()
-        break
-      case 'view':
-        if(ride)p.cockpit=!p.cockpit
-        else second.thirdPerson=!second.thirdPerson
-        break
+      case 'primary':guest.act(ride?{verb:'horn'}:{verb:'primary'});break
+      case 'alt':guest.act({verb:'primary',alt:true});break
+      case 'throw':guest.act({verb:'throw'});break
+      case 'turn':guest.act({verb:'turn'});break
+      case 'use':done(guest.act({verb:'use'}));break
+      case 'fly':guest.fly();break
+      case 'view':done(guest.act({verb:'cockpit',on:!p.cockpit}));break
       case 'prev':case 'next':{
         if(ride)break
         const n=action==='prev'?-1:1
+        // Depth and rotation are local to the holder, like a grip.
         if(h.stamp||h.held)h.wheel(n)
         else{
-          h.select(h.active+n)
+          guest.act({verb:'tool',n:h.active+n})
           this.show(h.tool.description)
         }
         break

@@ -251,7 +251,8 @@ export class Hud {
     show(e['status-left'],now<this.until&&!scene.trials.current&&!scene.courses.active)
     show(e.reverse,t.active)
     if(t.active)e['rewind-fill'].style.transform=`scaleX(${clamp(t.duration/18,0,1)})`
-    word(e.modes,[player.flying?'FLIGHT':'',flashlight?'LIGHT':'',slow?'SLOW MOTION':''].filter(Boolean).join('   '))
+    const net=a.online.status,mode=net?.link==='live'?a.online.guest&&net.mode?{paused:'HOST PAUSED',away:'HOST AWAY',rewind:'HOST REWINDING',solo:'SPECTATING'}[net.mode]:'ONLINE':''
+    word(e.modes,[mode,player.flying?'FLIGHT':'',flashlight?'LIGHT':'',slow?'SLOW MOTION':''].filter(Boolean).join('   '))
     show(e.modes,!!e.modes.textContent)
     show(e.stats,prefs.showFps)
     if(prefs.showFps&&this.lastFps!==fps){

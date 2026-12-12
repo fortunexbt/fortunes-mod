@@ -58,7 +58,7 @@ function register(p:Piece,machine?:Machine):Ride {
 
 export class Fleet {
   readonly rides:Map<number,Ride>
-  partner?:Fleet
+  readonly crew=new Set<Fleet>()
   readonly idle=neutral()
   driver=0
   constructor(readonly bay:Bay,private readonly primary?:Fleet){
@@ -70,8 +70,13 @@ export class Fleet {
     })
   }
   occupied(id:number){
-    const other=this.primary??this.partner
-    return !!other&&(other.driver===id||!!other.current?.machine?.ids.has(id))
+    const lead=this.primary??this
+    for(const other of [lead,...lead.crew])if(other!==this&&(other.driver===id||other.current?.machine?.ids.has(id)))return true
+    return false
+  }
+  private crewDrives(id:number){
+    for(const other of this.crew)if(other.driver===id)return true
+    return false
   }
   get current(){return this.rides.get(this.driver)}
   private changed(machine:Machine){
@@ -127,7 +132,7 @@ export class Fleet {
     if(this.primary&&!this.driver)return
     for(const [id,p] of this.bay.pieces){
       // A shared fleet has a single suspension and drivetrain per vehicle.
-      if(this.primary?id!==this.driver:id===this.partner?.driver)continue
+      if(this.primary?id!==this.driver:this.crewDrives(id))continue
       if(!driveable(p.spec.item)&&!(id===this.driver&&this.current?.machine))continue
       let ride=this.rides.get(id)
       if(!ride){ride=register(p);this.rides.set(id,ride)}

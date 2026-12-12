@@ -69,6 +69,8 @@ export function validSave(value:unknown):value is FieldSave {
     }
     if(!validPilot(pilot))return false
     if(guest!==undefined&&(!validPilot(guest)||guest.ride&&guest.ride===pilot.ride||guest.tumble&&guest.tumble===pilot.tumble))return false
+    // Only online players fill the other seats, and they do not travel with a file.
+    delete s.data.crew
     for(const h of w.hits){
       if(!row(h.p)||!within(h.energy,0,100)||!within(h.radius,.00001,64))return false
       if(h.time!==undefined&&!within(h.time,0,w.time))return false

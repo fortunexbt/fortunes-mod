@@ -1,6 +1,6 @@
 import { copySpan, fitStorey, framePart, swingDoor } from './construction'
 import { adjust, canWire, controlLabel, isControl, isTuner } from './circuit'
-import { SEA_LEVEL } from '../world-contract'
+import { SEA_LEVEL, type XYZ } from '../world-contract'
 import { isDiversion, useDiversion } from './props'
 import { controlSeat } from './driver'
 import { type Blueprint, placeBlueprint } from './blueprint'
@@ -13,7 +13,7 @@ import { assembly, construct, copyAssembly, toggle } from './assembly'
 import { type Bay, fromLocal, toLocal } from './bay'
 import { type Item, driveable, mechanism, noiseMaker, parts } from './catalog'
 import type { Explorer } from './explorer'
-import { clamp, down, forward, heading, quat, right, STEP, swatches, up, v, zero } from './kit'
+import { clamp, down, forward, heading, quat, right, STEP, swatches, up, v, vec, type XYZW, zero } from './kit'
 import { align, footprint, type Stamp } from './placement'
 import type { Hit, Join, Piece } from './types'
 
@@ -33,6 +33,13 @@ export type Tool = typeof tools[number]['id']
 interface Endpoint { part?:Piece; offset:Vector3; normal:Vector3; spring:boolean }
 export type HandCommand='enter'|'leave'|'flip'|'lift'|'throw'|'pulse'|'place'|'tap'|'cycle'|'charge'|'weld'|'tether'|'axle'|'cut'|'paint'|'remove'|'grab'|'copy'|'fix'|'unfix'|'elastic'|'reset'|'flight'|'cancel'|'grapple'|'switch'|'wire'
 
+export type Wield={tool:number;flavor:number;tint:number;firing:boolean;snap:boolean;flash:number;kick:number;warm:number;charge:number;
+  aim?:XYZ;held?:{id:number;at:XYZ};pin?:{id:number;at:XYZ};
+  stamp?:{item:Item;tint?:number;design:number;at:XYZ;rot:XYZW;yaw:number;pitch:number;depth:number};
+  beam?:{to:XYZ;from?:XYZ;kind:number;age:number}}
+const REACH=107
+const life=(kind:Tool)=>kind==='lift'?.18:kind==='paint'?.17:kind==='erase'?.24:kind==='pulse'?.215:.26
+
 const yawOffset=(id:Item)=>['pip','duck','piano','fridge','sofa','pins','desk','washer','monitor','toilet','chair','printer','stop','auditor','foreman','office','vending','billiards','watercooler','turntable','typewriter','standee','overtime','refills','chime','television','broadcast'].includes(id)?Math.PI:0
 
 export class Hand {
@@ -45,7 +52,10 @@ export class Hand {
   lastTint?:number
   lastDesign?:Blueprint
   private lastSeat?:Piece
-  partner?:Hand
+  readonly team=new Set<Hand>()
+  lock?:Hit
+  aim?:Vector3
+  kick=0
   hover?:Hit
   held?:Piece
   offset=v()
@@ -71,6 +81,10 @@ export class Hand {
     })
   }
   get tool(){return tools[this.active]}
+  get reach(){return REACH}
+  teammate(actor:number){
+    for(const h of this.team)if(h.player.tumble&&h.player.tumble===actor)return h
+  }
   get color(){return this.tool.id==='arc'?emitters[this.flavor].color:this.tool.id==='paint'?swatches[this.tintIndex]:this.tool.color}
   get pinnedPoint(){return this.pin?fromLocal(this.pin.part,this.pin.offset):undefined}
   get gripPoint(){return this.held?fromLocal(this.held,this.offset):undefined}
@@ -105,7 +119,7 @@ export class Hand {
     return near
   }
   personAction(part:Piece){
-    if(this.partner&&this.partner.player.tumble===part.spec.human?.actor)return 'Help up'
+    if(part.spec.human&&this.teammate(part.spec.human.actor))return 'Help up'
     const action=this.bay.actors.action(part)
     return this.tool.id==='pose'&&(action==='Follow'||action==='Stay')?'Gesture':action
   }
@@ -219,7 +233,7 @@ export class Hand {
   select(i:number){
     this.cancel()
     this.active=(i+tools.length)%tools.length
-    this.flash=.13
+    this.glow(.13)
     this.used('cycle')
   }
   repeat(){
@@ -244,7 +258,8 @@ export class Hand {
   target(){
     const {eye,direction,body}=this.player
     if(this.player.fleet.driver||this.player.tumbling){this.hover=undefined;return}
-    this.hover=this.bay.cast(eye,direction,107,body)
+    const lock=this.lock
+    this.hover=lock?.piece&&this.bay.pieces.get(lock.piece.spec.id)===lock.piece?lock:this.bay.cast(eye,direction,REACH,body)
     if(this.held&&!this.held.body.isValid())this.release()
     if(this.pin?.part&&!this.pin.part.body.isValid())this.pin=undefined
     const s=this.stamp
@@ -340,7 +355,7 @@ export class Hand {
     this.lastSeat=made.find(p=>driveable(p.spec.item)||controlSeat(this.bay,p))
     this.bay.effect('spawn',point,.76,up,made[0])
     this.used('place',made.length)
-    this.flash=.45
+    this.glow(.45)
     if(!repeat)this.stamp=undefined
   }
   grasp(hit:Hit){
@@ -380,8 +395,8 @@ export class Hand {
       const vel=direction.clone().multiplyScalar(speed).addScaledVector(up,3.8)
       body.body.setLinvel(vel,true)
     }
-    this.flash=.95
-    this.beam={to:position,kind:'lift',time:.18}
+    this.glow(.95)
+    this.beam={to:position,kind:'lift',time:life('lift')}
     this.bay.effect('launch',position,1.05,direction,p)
     this.used('throw')
   }
@@ -392,7 +407,7 @@ export class Hand {
     for(const part of whole?this.bay.assembly(p.spec.id):[p])this.bay.pin(part,frozen)
     this.release()
     this.bay.effect(frozen?'pin':'release',v(p.body.translation()),.72,up,p)
-    this.flash=.33
+    this.glow(.33)
     this.used(frozen?'fix':'unfix')
     this.notice(frozen?'Anchored':'Released')
   }
@@ -454,16 +469,16 @@ export class Hand {
       return this.notice('Link cancelled')
     }
     this.bay.effect(link==='wire'?'key':'weld',hit.point,.87,hit.normal,p)
-    this.beam={to:hit.point,from:start,kind:this.tool.id,time:.26}
+    this.beam={to:hit.point,from:start,kind:this.tool.id,time:life(this.tool.id)}
     this.pin=undefined
-    this.flash=.63
+    this.glow(.63)
     this.used(link==='cable'?'tether':link==='socket'?'axle':link)
     this.notice(link==='wire'?'Connected':link==='weld'?'Welded':link==='elastic'?'Spring attached':link==='axle'?'Axle fitted':'Cable attached')
   }
   primary(alt=false,repeat=false){
     if(this.player.fleet.driver||this.player.tumbling)return
     this.target()
-    if(this.partner?.held&&this.partner.held===this.hover?.piece&&this.tool.id==='lift'&&!this.stamp)return this.notice('Already held')
+    if(this.hover?.piece&&this.tool.id==='lift'&&!this.stamp&&[...this.team].some(h=>h.held===this.hover?.piece))return this.notice('Already held')
     if(this.stamp){
       if(alt)this.cancel()
       else this.place(repeat)
@@ -502,7 +517,7 @@ export class Hand {
           this.undoPoint()
           for(const piece of repeat?this.bay.assembly(p.spec.id):[p])piece.spec={...piece.spec,tint:swatches[this.tintIndex]}
           this.bay.effect('spark',hit.point,.66,hit.normal,p)
-          this.beam={kind:'paint',to:hit.point,time:.17}
+          this.beam={kind:'paint',to:hit.point,time:life('paint')}
           this.used('paint')
         }
         break
@@ -533,7 +548,7 @@ export class Hand {
           const parts=alt?this.bay.assembly(p.spec.id):p.spec.human?playerParts(this.bay,p):[p]
           this.bay.effect('erase',hit.point,.64,hit.normal,p)
           for(const piece of parts)this.bay.remove(piece)
-          this.beam={kind:'erase',to:hit.point,time:.24}
+          this.beam={kind:'erase',to:hit.point,time:life('erase')}
           this.used('remove',parts.length)
         }
     }
@@ -543,7 +558,7 @@ export class Hand {
     const choice=emitters[this.flavor]
     this.bay.chaos.cast(this.flavor,this.player.eye,this.player.direction)
     this.wait=choice.cooldown
-    this.flash=this.flavor===0?.34:.86
+    this.glow(this.flavor===0?.34:.86)
     this.used('tap')
   }
   end(){
@@ -560,8 +575,8 @@ export class Hand {
     const axis=hit?hit.normal.clone().negate():direction
     this.undoPoint()
     this.bay.pulse(point,axis,power,pull,hit?.piece)
-    this.beam={to:point,time:.215,kind:'pulse'}
-    this.flash=power
+    this.beam={to:point,time:life('pulse'),kind:'pulse'}
+    this.glow(power)
     this.charge=-1
     this.used('pulse')
   }
@@ -574,8 +589,8 @@ export class Hand {
     this.undoPoint()
     const {human}=part.spec
     if(human){
-      const other=this.partner?.player
-      if(other?.tumble===human.actor){
+      const other=this.teammate(human.actor)?.player
+      if(other){
         this.cancel()
         other.recover()
         this.bay.effect('rebuild',other.position.clone(),1.2)
@@ -602,16 +617,68 @@ export class Hand {
       this.notice('Repaired')
     }
   }
+  private glow(flash:number){
+    this.flash=flash
+    this.kick++
+  }
+  fade(dt:number){
+    this.flash*=Math.exp(-dt*14)
+    if(this.beam){
+      this.beam.time-=dt
+      if(this.beam.time<=0)this.beam=undefined
+    }
+  }
+  wield(design:(b:Blueprint)=>number):Wield{
+    const {held,pin,stamp:s,beam}=this
+    const w:Wield={tool:this.active,flavor:this.flavor,tint:this.tintIndex,firing:this.firing,snap:this.snap,flash:this.flash,kick:this.kick,warm:this.warm,charge:this.charge}
+    const aim=this.aim??this.hover?.point
+    if(aim)w.aim=aim.toArray()
+    if(held)w.held={id:held.spec.id,at:this.offset.toArray()}
+    if(pin)w.pin={id:pin.part?.spec.id??0,at:pin.offset.toArray()}
+    if(s){
+      const tint=s.tint===undefined?-1:swatches.indexOf(s.tint)
+      w.stamp={item:s.item,design:s.design?design(s.design):0,at:s.point.toArray(),rot:s.rotation.toArray() as XYZW,yaw:s.yaw,pitch:s.pitch,depth:s.depth}
+      if(tint>=0)w.stamp.tint=tint
+    }
+    if(beam){
+      w.beam={to:beam.to.toArray(),kind:tools.findIndex(t=>t.id===beam.kind),age:Math.round((life(beam.kind)-beam.time)/STEP)}
+      if(beam.from)w.beam.from=beam.from.toArray()
+    }
+    return w
+  }
+  // Only for a hand that displays another player's tool. It never touches bodies.
+  wear(w:Wield,design:(id:number)=>Blueprint|undefined){
+    this.active=w.tool
+    this.flavor=w.flavor
+    this.tintIndex=w.tint
+    this.firing=w.firing
+    this.snap=w.snap
+    this.flash=w.flash
+    this.kick=w.kick
+    this.warm=w.warm
+    this.charge=w.charge
+    this.aim=w.aim&&(this.aim??v()).fromArray(w.aim)
+    this.held=w.held&&this.bay.pieces.get(w.held.id)
+    if(w.held)this.offset.fromArray(w.held.at)
+    const part=w.pin?.id?this.bay.pieces.get(w.pin.id):undefined
+    this.pin=w.pin&&(part||!w.pin.id)?{part,offset:vec(w.pin.at),normal:up.clone(),spring:false}:undefined
+    const s=w.stamp
+    if(s){
+      const blueprint=s.design?design(s.design):undefined
+      const same=this.stamp?.item===s.item&&this.stamp.design===blueprint
+      const shape=same&&this.stamp?this.stamp.shape:footprint(s.item,blueprint)
+      this.stamp={item:s.item,design:blueprint,tint:s.tint===undefined?undefined:swatches[s.tint],point:vec(s.at),rotation:new Quaternion().fromArray(s.rot),
+        initialYaw:s.yaw,yaw:s.yaw,pitch:s.pitch,depth:s.depth,shape}
+    }else this.stamp=undefined
+    const b=w.beam,kind=b&&tools[b.kind]?.id
+    this.beam=b&&kind?{to:vec(b.to),from:b.from&&vec(b.from),kind,time:life(kind)-b.age*STEP}:undefined
+  }
   step() {
     this.target()
     this.wait-=STEP
     if(this.firing)this.cast()
     if(this.charge>=0)this.charge=clamp(this.charge+STEP*1.35,0,1)
-    this.flash*=Math.exp(-STEP*14)
-    if(this.beam){
-      this.beam.time-=STEP
-      if(this.beam.time<=0)this.beam=undefined
-    }
+    this.fade(STEP)
     const p=this.held
     if(!p)return
     const {body}=p

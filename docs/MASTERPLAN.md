@@ -46,7 +46,7 @@ The comedy comes from ordinary things behaving with conviction. A heavy load tip
 
 - The five maps have boundaries and load separately. Some facades, landscape, background buildings and terrain foundations stay fixed. Damage models vary by material and structure.
 - Destruction has a budget. Small fragments and old marks are recycled. Very large events and busy split-screen scenes can slow down, particularly on integrated graphics. **Settings → Performance** and adaptive resolution reduce rendering work.
-- This is local multiplayer. There is no matchmaking, hosting service or public upload catalogue. A design travels as a file.
+- Online play joins up to four browsers directly with invite and reply codes. There is no matchmaking, dedicated server or public upload catalogue, and some networks can't connect. A design travels as a file.
 - A saved world remembers physical state and damage. It does not contain its undo stack, the live audio mix or transient particles. Loading a scene or changing player count begins a new history. Keep a downloaded copy before clearing site storage.
 - A desktop WebGL 2 browser with hardware acceleration is the reference setup. Touch controls are included. Browser storage, opening local HTML and sustained performance vary on phones.
 - Bright flashes, loud impacts and optional blood and dismemberment make this a mature game. The effects switch, sound levels and camera shake live in Settings.

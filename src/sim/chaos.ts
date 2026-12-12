@@ -5,10 +5,11 @@ import type { Item } from './catalog'
 import { clamp, down, STEP, up, v, vec, randomStream } from './kit'
 import type { Piece } from './types'
 import type { Eruption } from '../vfx'
+import type { Explorer } from './explorer'
 import type { XYZ } from '../world-contract'
 
 type Kind=Eruption['kind']
-type Wave=Eruption & {group?:number;strength:number;echo:number}
+export type Wave=Eruption & {group?:number;strength:number;echo:number}
 export type Bolt={at:XYZ;velocity:XYZ;born:number;flavor:number;id:number}
 export type Waves={events:Wave[];bolts:Bolt[]}
 export type Device='puck'|'flux'|'shock'|'scatter'|'nova'
@@ -38,7 +39,7 @@ export class Chaos{
   bolts:Bolt[]=[]
   readonly listener=new Vector3()
   pilot?:RigidBody
-  guest?:{eye:Vector3;jolt:(strength:Vector3)=>void}
+  readonly guests=new Map<Explorer,number>()
   jolt:(strength:Vector3)=>void=()=>{}
   constructor(readonly bay:Bay){}
   capture():Waves {
@@ -92,7 +93,7 @@ export class Chaos{
   cast(flavor:number,pos:Vector3,dir:Vector3){
     const {group,velocity,color}=emitters[flavor]
     const origin=pos.clone().addScaledVector(dir,.52)
-    this.bay.emit({kind:'cast',power:.96,point:origin.clone(),tint:color,normal:dir.clone(),material:'steel'})
+    this.bay.effect('cast',origin,.96,dir,undefined,'steel',color)
     for(let i=0;i<group;i++){
       const d=dir.clone()
       if(group>1&&i>0)d.addScaledVector(new Vector3().randomDirection(),.067+seed()*.1).normalize()
@@ -163,17 +164,17 @@ export class Chaos{
         if(floor)b.strike(floor.point,clamp(2.48-reach*.0093,.27,2),19)
       }
     }
-    const push=(ear:Vector3,jolt:(strength:Vector3)=>void,sound:boolean)=>{
+    const push=(ear:Vector3,jolt:(strength:Vector3)=>void,seat:number)=>{
       const distance=ear.distanceTo(point)
       if(distance>r||distance<=old||distance>e.radius)return
       const power=e.strength*(.38+.62*(1-distance/e.radius))
-      if(sound&&(huge||e.radius>11))b.effect('aftershock',ear,clamp(power,.25,1.6),up)
+      if(huge||e.radius>11)b.effect('aftershock',ear,clamp(power,.25,1.6),up,undefined,undefined,undefined,seat)
       const direction=delta.copy(ear).sub(point).normalize()
       direction.y=Math.max(.31,direction.y)
       jolt(direction.multiplyScalar(power*(huge?14:7.8)*(pull?-1:1)))
     }
-    push(this.listener,this.jolt,true)
-    if(this.guest)push(this.guest.eye,this.guest.jolt,false)
+    push(this.listener,this.jolt,0)
+    for(const [guest,seat] of this.guests)push(guest.eye,guest.jolt,seat)
     for(const p of b.pieces.values()){
       if(p.spec.item==='shard')continue
       const {body,spec}=p

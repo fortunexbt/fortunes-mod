@@ -56,7 +56,8 @@ export type Tie = {
   internal?: boolean
 }
 export type Hit = { point:Vector3; normal:Vector3; distance:number; piece?:Piece; collider:R.Collider }
-export type SoundKind = 'smash'|'clink'|'splash'|'pulse'|'push'|'pull'|'launch'|'pin'|'weld'|'release'|'spawn'|'spark'|'pop'|'tear'|'foot'|'land'|'skid'|'ring'|'wind'|'complete'|'squeak'|'boost'|'beep'|'erase'|'grip'|'key'|'rebuild'|'zap'|'rupture'|'cast'|'detonate'|'cataclysm'|'aftershock'
+export const SOUNDS = ['smash','clink','splash','pulse','push','pull','launch','pin','weld','release','spawn','spark','pop','tear','foot','land','skid','ring','wind','complete','squeak','boost','beep','erase','grip','key','rebuild','zap','rupture','cast','detonate','cataclysm','aftershock','horn'] as const
+export type SoundKind = typeof SOUNDS[number]
 export type Effect = {
   kind: SoundKind
   point: Vector3
@@ -66,6 +67,9 @@ export type Effect = {
   tint?: number
   item?: Item
   id?: number
+  ear?: number
+  by?: number
+  act?: number
 }
 export type MarkStyle = 'scuff'|'crack'|'dent'|'rubber'|'scorch'|'sole'|'scrape'|'glass'|'chip'|'blood'|'pool'|'trail'
 export type Mark = {
