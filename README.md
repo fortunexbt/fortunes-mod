@@ -1,30 +1,82 @@
-# Fortune’s Mod (2027)
+[![Fortune’s Mod (2027) — Play the public alpha](public/cover.jpg)](https://fortunexbt.github.io/fortunes-mod/)
 
-**Municipal Works · Experimental Physics Division**
+**[Play in your browser](https://fortunexbt.github.io/fortunes-mod/)**　·　[Download for offline play](https://github.com/fortunexbt/fortunes-mod/releases)　·　[Watch gameplay](https://github.com/fortunexbt/fortunes-mod/releases/download/v0.1.0-alpha.1/Fortunes-Mod-2027-Gameplay.mp4)　·　[Master plan](docs/MASTERPLAN.md)
 
-![The Tumble Bay test deck, captured in engine](docs/media/test-deck.jpg)
+The accountant has a question about the mileage on your office chair.
 
-> **INCIDENT REPORT 0001**  
-> The shopping trolley cleared the harbor.  
-> We are still looking for the accountant.
+**Fortune’s Mod (2027)** is a first-person physics sandbox for one or two people. You get the keys to a working port, a housing estate, an Alpine resort and a disused airfield in Umbria. Nobody has thought to lock the tool cupboard.
 
-An original first-person physics sandbox about bad ideas and good suspension. A crane hangs over a concrete test deck. An office has been set up on the driving line. You have the keys.
+### Start with the chair
 
-**Public alpha in development**  /  [Master plan](docs/MASTERPLAN.md)  /  [Pre-releases](https://github.com/fortunexbt/fortunes-mod/releases)
+Press **Q**, open **Assemblies** and pick **Middle management**. Set it on the runway, aim at the seat and press **E**. Give it some throttle. Press **K** at the top of the ramp.
 
-The first offline build is in playtesting. The port at Tumble Bay, the apartment blocks of Novy Dvor and the slopes of Val Brina share the same tools, vehicles and physics. The downloadable pre-release will appear here after the release checks.
+Hold **Z** to find out exactly when things went wrong.
 
-### Work orders
+<img src="docs/media/middle-management.jpg" width="49%" alt="Racing a motorized swivel chair down the airfield runway"> <img src="docs/media/first-class.jpg" width="49%" alt="A hard-hatted pilot on a toilet flies above Novy Dvor on four fans">
 
-- **Facilities** — Repair the glass wall. Find out if an office chair will go through it first.
-- **Transport** — Bolt two fans to a shopping trolley. Take it across the freight bridge.
-- **Human resources** — Ask the accountant to follow you. Give him somewhere to sit.
-- **Records** — Save the aftermath. Rewind to just before the meeting went wrong.
+Every wheel, thruster and piece of furniture in those machines is a separate object. Cut off a motor. Weld on a replacement at a peculiar angle. Aim at any connected part and press **Y** to keep your design, take it to another map or share a `.machine` file.
 
-### Under the deck
+### Thirty things the insurance company asked us to stop doing
 
-TypeScript, Three.js and Rapier. The design combines a fixed-step physical world, breakable assemblies, procedural sound and screen-space surface marks. The offline build runs in a browser with WebGL 2.
+| Where | Try this first |
+| --- | --- |
+| **Tumble Bay** | **Pier pressure** — Clear the harbor in a buggy. A good landing involves the second pier. |
+| **Novy Dvor** | **Unexpected item** — Get two watermelons into the same shopping trolley. They have to survive. |
+| **Val Brina** | **Winter tires** — Drive straight down the ski jump and land on the frozen lake. |
+| **Campo Volo** | **Handle with care** — Deliver four loose cartons with a forklift. All four have to arrive together. |
 
-The game is aimed at a mature audience. The alpha plan includes optional graphic ragdoll effects, intense flashes and loud impacts.
+<img src="docs/media/pier-pressure.jpg" width="49%" alt="The buggy in flight above the bay, approaching the landing ring"> <img src="docs/media/winter-tires.jpg" width="49%" alt="Steering down a steep snowy run in Val Brina">
 
-*Closed for maintenance since 2027.*
+Each **Field test** borrows the map for a solo run. The timer starts on your first move. Chase a local medal or head back to the sandbox. Your build, your friend and your rewind history will be where you left them.
+
+### Two people. One keyboard if necessary.
+
+Choose **Split screen**. Player one keeps the mouse and WASD. Hand the other player a controller or use IJKL and the arrow keys. You can drive separate cars, work on the same machine, or catch a friend in midair with the lift tool. In split screen, **N** is player one’s dive key.
+
+| Solo controls | What happens |
+| --- | --- |
+| **WASD** · **Shift** · **Space** | Move, sprint, jump. In a car, drive, boost and brake. |
+| **Hold left click** · **Right click** · **F** | Lift, pin or throw. Click a wall to grapple. |
+| **Q** · **1–9** · **B** | Open the spawn menu, change tools, place the last item again. |
+| **G** · **R** · **Wheel** | Snap a placement to a surface, rotate, adjust reach. |
+| **E** · **H** · **C** | Use or drive, repair or revive, copy a machine. In a car, C honks. |
+| **Ctrl Z** · **Hold Z** · **Tab** | Undo an edit, rewind the world, hold for slow motion. |
+| **M** · **X** · **V** | Change map or weather, fly freely, switch cameras. |
+| **P** · **F2** | Freeze time, frame the evidence and save a photo. |
+| **F1** · **Esc** | See the full guide or pause. |
+
+Touch controls change with what you’re holding. Open **How to play** on a phone for the touch guide. Desktop with hardware acceleration is the best place to start.
+
+[![Sunset clause lights up the harbor. Captured in the game.](docs/media/sunset.jpg)](https://github.com/fortunexbt/fortunes-mod/releases/download/v0.1.0-alpha.1/Fortunes-Mod-2027-Gameplay.mp4)
+
+*Last photograph submitted by the harbor survey team.*
+
+### Public alpha
+
+- The game runs in a modern WebGL 2 browser. For offline play, download **Fortunes-Mod-2027.html** from [Releases](https://github.com/fortunexbt/fortunes-mod/releases) and open it directly in a desktop browser. No server, login or installer.
+- Browser saves stay on this device. Export a `.bay` for a whole scene or a `.machine` for one connected build. The hosted and downloaded games use separate browser storage. Loading a save or changing player count starts a fresh rewind history.
+- The four maps are separate spaces. Some scenery is fixed, and large collapses can slow the simulation. Split screen is local. See the [release notes and limits](docs/MASTERPLAN.md#limits-of-the-alpha).
+- Intended for mature players. Includes loud impacts, bright flashes and optional graphic injury effects. **Settings → Gameplay** has a blood and dismemberment switch. Volume and camera shake are adjustable.
+
+### Build from source
+
+Use Node.js 24 and npm. The engine is written in TypeScript with Three.js, Rapier and Web Audio. Game physics runs at 60 ticks per simulated second. The score, vehicle sounds and impacts are synthesized in the browser.
+
+```sh
+npm ci
+npm run dev
+```
+
+```sh
+npm run lint -- --error-on-warnings
+npm test
+npm run build
+npx playwright install chromium
+npm run smoke
+```
+
+`npm run build` typechecks the source, verifies [third-party notices](THIRD_PARTY.txt), then writes the web build to `dist/` and the self-contained game to `build/`. The smoke test opens that file with networking disabled. Set `CHROME_CHANNEL=chrome` to use installed Chrome. Run `npm run stress` for the four-map physics and rewind exercise, or `npm run stress -- alpine` for one map.
+
+**[Play Fortune’s Mod](https://fortunexbt.github.io/fortunes-mod/)**　·　[Report an issue](https://github.com/fortunexbt/fortunes-mod/issues)　·　[More work by fortune](https://fortunexbt.com/)
+
+*Municipal Works · Closed for maintenance since 2027.*

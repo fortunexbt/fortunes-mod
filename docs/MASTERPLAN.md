@@ -1,57 +1,78 @@
 # Fortune’s Mod (2027) · Master plan
 
-**North star** — Give someone an ordinary office chair, a half-finished bridge and a few minutes alone. When they come back, the chair should be somewhere deeply improbable, with a trail of physical evidence explaining how it got there.
+[Play the current build](https://fortunexbt.github.io/fortunes-mod/) · [Downloads](https://github.com/fortunexbt/fortunes-mod/releases) · [Development checks](https://github.com/fortunexbt/fortunes-mod/actions/workflows/check.yml)
 
-The target is a grown-up first-person physics comedy. Mundane objects, believable weight and an indifferent municipal setting do the work. The player supplies the punchline.
+**Give someone an office chair, a half-finished bridge and a few minutes alone.** When they come back, the chair should be somewhere deeply improbable, with a trail of physical evidence explaining how it got there.
+
+The comedy comes from ordinary things behaving with conviction. A heavy load tips a forklift. A shopping trolley steers badly. An accountant tries to get back to work after his office falls into the sea. The player supplies the punchline.
 
 ## The first hour
 
-| Time | What the player can discover | Test for success |
+| Time | What to try | What has to hold up |
 | --- | --- | --- |
-| First minute | Lift an office chair, let go, throw it, freeze it. Find the accountant. | No mission or tutorial blocks the first experiment. |
-| Five minutes | Print a document, overload the washing machine, break a window, drop a wall, rewind. | Each experiment looks and sounds distinct. The wreckage explains the collision. |
-| Fifteen minutes | Attach a motor, build a tow line, ride a buggy, cross the water, fly to the lighthouse. | The same objects and constraints work in a hand-built contraption and a timed test. |
-| Thirty minutes | Pose a ragdoll, start a chain reaction, stop time and frame the aftermath. | A saved scene can be opened later, including its joints and the marks on the walls. |
-| One hour | Return with a more ridiculous idea. | There is no prescribed end state. A clean site is always one action away. |
+| First minute | Lift a chair. Pin it to the sky. Throw it. Pull yourself up a wall. | Play begins at the test deck. Nothing stands between the player and the tools. |
+| Five minutes | Print a claim form. Start a spin cycle. Drive through a window. | Weight, materials, impact sounds and damage distinguish one object from the next. |
+| Fifteen minutes | Attach a motor, hitch a trailer, take a jump and eject. | A home-built car uses the same controls and world as a stock one. |
+| Half an hour | Join a friend. Drop the crane. Rewind the collapse. Pause in midair for a photo. | Both views agree on what fell, what broke and where the pieces are. |
+| One hour | Take a design to the mountains. Hand a friend the file and try their version. | Shared builds keep their joints, scale, finish and controls. A player can always recover a clean site. |
 
-## Production board
+## In the public alpha
 
-Track the actual build here. A component can pass its own tests before the complete game is playable. Public binaries appear under [pre-releases](https://github.com/fortunexbt/fortunes-mod/releases).
+### Four separate playgrounds
 
-| Workstream | Scope | Current status |
+- **Tumble Bay** — An island harbor with a test deck, freight pier, crash hall, landing strip, coast road, lighthouse and moving airship. Twelve field tests start here.
+- **Novy Dvor** — A municipal housing estate around a market, pool, building site and unfinished viaduct. Six tests include a supermarket run and a flight between apartment blocks.
+- **Val Brina** — A hotel, two cable cars, a ski jump and reservoir ice. Six tests range from moving luggage to curling with office furniture.
+- **Campo Volo** — A former airfield with hangars, a banked circuit, a loading apron and a flooded basin. Six tests cover freight, mechanics, salvage and driving.
+
+### Systems that work together
+
+| System | In the build |
+| --- | --- |
+| Construction | 86 spawn choices and nine tools. Lift, launch, freeze, weld, spring, tether, pivot, paint, copy, erase and pose. A 25 cm surface grid and 15° snapping make repeat builds practical. |
+| Machines | Buggy, estate car, forklift and fan skimmer. Custom seats can steer linked wheels, propulsion and lift. The Workshop carries your designs between maps. |
+| Physical comedy | Two adult character designs, a six-piece test volunteer and a flat cardboard understudy. Fifteen-part active human rigs can follow, stumble, fall, recover and change expression. The player can dive or eject and steer the tumble. |
+| Destruction | Fractured props, dented vehicles, detachable body panels, failing supports and sections that move with their colliders. Impacts leave marks, deform selected ground surfaces and disturb loose objects. |
+| Large events | Four emitter modes and five fictional effect props. Gravity, cascading bursts and the map-scale Sunset clause interact with scenery and loose objects. Light, pressure and delayed audio give the largest event its sense of scale. |
+| Atmosphere | Adjustable daylight, weather, wind, gravity and breakage. Local ambience, stereo motion, material-dependent impacts, vehicle sounds, underwater filtering and an original procedural score. |
+| Time | A 60 Hz simulation, interpolated display, slow motion, up to 30 edit snapshots and roughly 18 seconds of rewind. Photo mode lets the player freeze time and move a separate camera. |
+| Local play | One or two players in the same scene. Keyboard, mouse, touch and standard controller input. A solo field test parks the sandbox and restores both players and their history on return. |
+| Files | Local saved games, quick save and local medal records. A `.bay` holds one scene. A `.machine` holds a connected design. A single HTML file carries the game and its runtime assets offline. |
+
+## Limits of the alpha
+
+- The four maps have boundaries and load separately. Some facades, landscape, background buildings and terrain foundations stay fixed. Damage models vary by material and structure.
+- Destruction has a budget. Small fragments and old marks are recycled. Very large events and busy split-screen scenes can slow down, particularly on integrated graphics. **Settings → Performance** and adaptive resolution reduce rendering work.
+- This is local multiplayer. There is no matchmaking, hosting service or public upload catalogue. A design travels as a file.
+- A saved world remembers physical state and damage. It does not contain its undo stack, the live audio mix or transient particles. Loading a scene or changing player count begins a new history. Keep a downloaded copy before clearing site storage.
+- A desktop WebGL 2 browser with hardware acceleration is the reference setup. Touch controls are included. Browser storage, opening local HTML and sustained performance vary on phones.
+- Bright flashes, loud impacts and optional blood and dismemberment make this a mature game. The effects switch, sound levels and camera shake live in Settings.
+
+## Next experiments
+
+These are development goals. Availability follows the versioned release notes.
+
+| Priority | Work | Ready when |
 | --- | --- | --- |
-| 01 · The bay | Open island harbor, industrial test deck, impact-reactive crane, freight pier, crash hall, landing strip, coast road, lighthouse, signal array, moving airship | Playable in the local build |
-| 02 · The world remembers | Rigid bodies, material fracture, persistent marks, deformation, partial support loss, falling structural sections, water, tire tracks and footprints | Simulation tests passing on the first cases |
-| 03 · Hand tools | Pick up, rotate, freeze, fling, grapple, join, cable, spring, axle, paint, copy, remove, undo and rewind | Playable in the local build |
-| 04 · Found objects | A working vehicle fleet, appliances, furniture, glass, fruit, scrap, simple components and preassembled contraptions | 55 spawn choices in the first playable build |
-| 05 · The employees | Original adult characters with articulated motion, reaction poses, expressions, breakable joints, optional blood and surface traces | In production |
-| 06 · Catastrophes | Fictional physics emitters, chain reactions, spectacular timed props and a rare map-scale event with a rolling pressure front and sound delay | Integrated, stress testing pending |
-| 07 · Sound and atmosphere | Material-dependent impacts, moving sources, score, surf, rain, wind, time of day, underwater mix and slow motion | Audio and graphics in integration |
-| 08 · Things to try | Standalone field tests, local records, instant retry and a return to the exact sandbox you left | Twelve port courses passed simulated playthroughs |
-| 09 · The municipal district | A second, more austere location with apartment blocks, open grass, a supermarket and an unfinished development | Playable in the local build |
-| 10 · Val Brina | Snow, hotel, reservoir ice, a working cable car and a ski jump | Playable in the local build |
-| 11 · Ownership | Save slots, portable world files, frozen-time photography, an offline browser build and a public pre-release | In production |
+| The builder’s bench | Switches, triggers and timers for small automatic machines. More designs worth taking apart. | A player can build a working sequence, copy it by any part, share the file and rewind it without losing connections. |
+| Galleria Aurora | An Italian shopping centre after closing, with two levels, a glazed roof, delivery access and a very long drive to the food court. | Both floors work on foot and in a vehicle. Collapsing glass and bridges are reversible. The entire route has a measured rendering budget. |
+| Harbor service | A municipal speedboat with steering, water drag, landing response and a cockpit. | Launch, turn, beach, recover and rewind in real water. Controls work solo and in split screen. |
+| Player courses | Lay out gates, save a route and retry a custom challenge. | A shared course remains playable on another device. Custom results stay separate from the built-in records. |
+| More ways to share | Better replays, portable builds and a curated pack of example machines. | Files round-trip through the public build. The experience still works offline. |
 
-## Rules for the simulation
+## Release practice
 
-- A window can shatter. A slab can crack, move or fall when its supports go. A tire should leave a mark and move on. Distant scenery can be decorative, but reachable surfaces need a useful response.
-- Loose debris has a cost. Keep the important bodies and structural changes. Recycle the oldest small fragments and marks before physics stalls.
-- One physics clock drives manipulation, vehicles, weather and contacts. Drawing a frame twice must not apply a second impulse.
-- A rewind should restore the cause as well as the result. Bodies, links, power switches, marks and world changes belong to the same snapshot.
-- Make the impossible events read clearly. Brightness, sound, dust and motion have different arrival times. Each should communicate a useful cue.
-- Keep relaxed experiments viable. Separate sandbox and competitive records, expose sound and motion controls, and provide a switch for mature impact effects.
+1. Build on a clean Node.js 24 installation with the lockfile. Typecheck source and scripts, lint, run all simulation tests and verify the bundled licenses.
+2. Run the program from its standalone file with networking disabled. Check placement, undo, export, the second player, a solo challenge and the trip back.
+3. Exercise the maps and vehicles, the Workshop and one complete playthrough of each field test. Keep automated control runs distinct from human playtests.
+4. Trigger the largest cascade on each map, validate a saved aftermath and rewind to the intact scene. Measure simulation time separately from display frame rate.
+5. Play the deployed site, publish the tagged source and downloadable game, and compare the public files with their checksums. Document remaining limits alongside the build.
 
-## Release gate
+`npm run stress` runs the simulation exercise. `npm run smoke` checks the standalone build. `npm run smoke -- https://fortunexbt.github.io/fortunes-mod/` checks the public game. See the [build instructions](../README.md#build-from-source).
 
-- [ ] Launch a clean checkout, typecheck, lint, test and build.
-- [ ] Play the public artifact locally with network access disabled.
-- [ ] Check the first view, spawn menu, controls, pause and recovery from lost pointer lock.
-- [ ] Break a structure, save, reload, rewind and check the visible and collision state.
-- [ ] Exercise the vehicles and complete each field test. Restore a modified sandbox afterward.
-- [ ] Stress the largest event and measure the recovery. Document hardware, settings and limits.
-- [ ] Capture the actual game, package third-party notices and verify the downloadable files and hashes.
-- [ ] Publish a public GitHub pre-release with accurate notes about remaining issues.
+<details>
+<summary>The first test deck</summary>
 
-## After the first release
+![The port during early development](media/test-deck.jpg)
 
-The next questions are about what people build. Saved contraption templates, player-made courses and shared worlds are candidates. Each needs its own working prototype and playtest before it becomes a release promise.
+</details>
