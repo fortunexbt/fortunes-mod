@@ -20,13 +20,15 @@ export async function mint(env:Env):Promise<Ice[]|undefined>{
       body:JSON.stringify({ttl:setting(env.TURN_TTL,10800)}),
       signal:AbortSignal.timeout(5e3)
     })
-    if(!r.ok)return
+    // Only the status, never the key or the response, so a bad key shows up in `wrangler tail`.
+    if(!r.ok){console.log('turn mint',r.status);return}
     const {iceServers}=await r.json<{iceServers?:Ice[]}>()
     const out:Ice[]=[]
     for(const s of Array.isArray(iceServers)?iceServers:[]){
       const urls=[s.urls].flat().filter(u=>typeof u==='string'&&KEEP.test(u))
       if(urls.length)out.push(s.username?{urls,username:s.username,credential:s.credential}:{urls})
     }
+    if(!out.some(s=>s.username))console.log('turn urls',JSON.stringify((Array.isArray(iceServers)?iceServers:[]).map(s=>s.urls)))
     return out.some(s=>s.username)?out:undefined
   }catch{return}
 }
