@@ -6,9 +6,9 @@ export default defineConfig({
   build:{
     target:'es2022',
     modulePreload:false,
-    assetsInlineLimit: 4 * 1024 * 1024,
+    assetsInlineLimit: 4096,
     cssCodeSplit:false,
-    // The engine, its WASM module and texture atlases travel together offline.
+    // Game textures, engine and physics WASM stay together. The menu loads art on demand.
     chunkSizeWarningLimit: 13000
   }
 })

@@ -1,5 +1,5 @@
 import {readFile,mkdir,writeFile} from 'node:fs/promises'
-import {resolve} from 'node:path'
+import {dirname,extname,resolve} from 'node:path'
 
 const dist=resolve('dist')
 const read=path=>readFile(resolve(dist,path),'utf8')
@@ -8,7 +8,16 @@ const script=doc.match(/<script\b[^>]*\bsrc="([^"]+)"[^>]*><\/script>/)
 const sheet=doc.match(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/)
 if(!script||!sheet)throw new Error('Expected the Vite entry point and style sheet')
 const js=(await read(script[1])).replace(/<\/script/gi,'<\\/script')
-const css=await read(sheet[1])
+// The site can defer the spawn atlas and map cards. A saved file must travel alone.
+let css=await read(sheet[1])
+const folder=dirname(resolve(dist,sheet[1]))
+for(const [token,url] of css.matchAll(/url\(["']?([^"')]+)["']?\)/g)){
+  if(url.startsWith('data:'))continue
+  const mime={'.webp':'image/webp','.woff2':'font/woff2'}[extname(url)]
+  if(!mime)throw new Error(`Unsupported resource in the offline stylesheet: ${url}`)
+  const data=await readFile(resolve(folder,url))
+  css=css.replaceAll(token,`url(data:${mime};base64,${data.toString('base64')})`)
+}
 const page=doc
   .replace(script[0],()=>`<script type="module">${js}</script>`)
   .replace(sheet[0],()=>`<style>${css}</style>`)
