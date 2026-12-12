@@ -1,0 +1,35 @@
+.categories .workshop-link{font-weight:760;color:var(--yellow);border-color:#ffca3659;border-style:solid;border-width:1px;margin-block-end:.65em}
+.workshop{width:min(94vw,1160px)}
+.workshop-body{display:grid;grid-template-columns:clamp(260px,28vw,370px) minmax(0,1fr);align-items:start}
+.workshop-body aside,.collection{padding:var(--gap);display:flex;flex-direction:column;gap:1em;min-width:0}
+.workshop-body p{color:#d1dcdf;font-size:.95em;line-height:1.55}
+.workshop-body h3{font-size:1.42em}
+.capture{background:#1b282e;border-inline-end:1px solid var(--line);min-height:100%}
+.capture img,.design img{display:block;width:100%;height:auto;background:#243137;border-radius:4px}
+.capture small,.design small{color:var(--pale)}
+.capture form{display:grid;gap:.7em}
+.capture form .primary{flex:1}
+.workshop-note{grid-column:1/-1}
+.collection h3:not(:first-child){padding-top:1.45em;margin-top:.61em;border-top:1px solid var(--line)}
+#designs,.starter-builds{display:grid;grid-template-columns:repeat(auto-fill,minmax(166px,1fr));gap:10px}
+.starter-builds{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
+.design{border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--seat);min-width:0}
+.design:has(>button:is(:hover,:focus-visible)){outline:2px solid var(--yellow);outline-offset:-2px}
+.design>button{display:block;width:100%;text-align:left}
+.design strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;padding:.68em .69em 0}
+.design>div{display:flex;padding:.08em .4em .34em .69em;align-items:center}
+.design small{flex:1;font-size:.82em;line-height:1.18}
+.design .box{height:34px;width:32px}
+@media(max-width:720px){
+ .categories .workshop-link{margin-block:0}
+ .workshop-body{display:block}
+ .capture{min-height:0;border:0;border-bottom:1px solid var(--line)}
+ .capture img{max-height:23vh;object-fit:contain}
+ .workshop-body aside,.collection{padding:14px;gap:12px}
+ .workshop .sheet-head .rect{min-height:39px;font-size:.89em;padding:.6em}
+ .workshop .sheet-head h2{font-size:22px}
+ #designs,.starter-builds{grid-template-columns:1fr 1fr}
+ .design{font-size:.92em}
+ .design .box{width:28px}
+ .design>div{padding-right:1px}
+}

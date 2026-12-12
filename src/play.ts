@@ -1,0 +1,642 @@
+import { element } from './ui/dom'
+import { Workshop } from './workshop'
+import { designList } from './ui/workshop'
+import { Input } from './input'
+import { maps, type Location, type MapId } from './locations'
+import { defaults, keepPreferences, keepRecords, records } from './preferences'
+import { Runtime } from './runtime'
+import { catalog, type Item } from './sim/catalog'
+import { emitters } from './sim/chaos'
+import { clamp, swatches } from './sim/kit'
+import type { FieldSave } from './sim/record'
+import { trials } from './sim/routes'
+import { Archive, download, exportSave, type Summary, validSave } from './storage'
+import { Hud } from './ui/hud'
+import { alignMarkers } from './ui/places'
+import { alignLibrary, filterToys, paintBox, preview } from './ui/library'
+import { menu, type Screen } from './ui/menu'
+import { TIERS, type Tier } from './render/optics'
+
+const tick=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
+const host=element<HTMLElement>('#menu')
+const file=element<HTMLInputElement>('#import')
+const designFile=element<HTMLInputElement>('#design-file')
+const toast=element<HTMLElement>('#note')
+const pad=element<HTMLElement>('#pad')
+
+export class Play {
+  readonly runtime:Runtime
+  readonly hud=new Hud()
+  readonly archive=new Archive()
+  readonly workshop=new Workshop()
+  readonly input:Input
+  readonly best=records()
+  chapter:MapId='bay'
+  scene!:Location
+  screen:Screen='home'
+  changed=0
+  choice:MapId='bay'
+  cover=true
+  noHud=false
+  paired=false
+  folded=false
+  search=''
+  category='All'
+  paintIndex=-1
+  message=''
+  saves:Summary[]=[]
+  saveError=false
+  confirm={title:'',detail:'',label:'',run:()=>{}}
+  private clock=0
+  private lastDraw=0
+  private trialOver=false
+  private redraw=true
+  private nextToast=0
+  private placeBeforeTest?:MapId
+  private stack:Screen[]=[]
+
+  constructor(readonly canvas:HTMLCanvasElement){
+    this.runtime=new Runtime(canvas)
+    this.input=new Input(this,canvas)
+    this.runtime.attach=scene=>{
+      scene.hand.notice=message=>this.note(message)
+      scene.hand.used=kind=>{
+        if(kind==='cycle')this.hud.notifyTool()
+      }
+      Object.assign(scene.trials.best,this.best)
+      scene.trials.onResult=()=>{
+        if(scene.trials.current){
+          const id=scene.trials.current.id
+          if(scene.trials.best[id])this.best[id]=scene.trials.best[id]
+        }
+        keepRecords(this.best)
+        this.trialOver=true
+      }
+    }
+  }
+
+  setup(){
+    this.scene=this.runtime.get('bay')
+    this.runtime.select(this.scene)
+    this.runtime.o.environment()
+    this.events()
+    this.paint()
+  }
+
+  run(){
+    this.frame(performance.now())
+  }
+
+  private frame=(now:number)=>{
+    const dt=this.clock?clamp((now-this.clock)/1000,0,.135):0
+    this.clock=now
+    requestAnimationFrame(this.frame)
+    if(document.hidden||this.screen==='loading')return
+    const engine=this.runtime
+    this.input.update(dt)
+    const play=this.screen==='game',photo=this.screen==='photo'
+    engine.timing(dt,play)
+    if(play)engine.step(this.scene,dt)
+    const mode=this.cover?'title':play?'play':photo?'photo':'pause'
+    // Keep an idle pause screen cheap. The opening is a separate, live 3D shot.
+    const spacing=play||photo?0:this.screen==='home'?28:this.cover?95:240
+    if(now-this.lastDraw>=spacing||this.redraw||this.trialOver){
+      const seconds=this.lastDraw?Math.min(.24,(now-this.lastDraw)/1000):0
+      this.lastDraw=now
+      this.redraw=false
+      engine.draw(this.cover?engine.get('bay'):this.scene,mode,seconds)
+      this.hud.update(this,now)
+    }
+    if(this.trialOver){
+      this.trialOver=false
+      this.open('result')
+      this.runtime.audio.ui(this.scene.trials.state==='won'?'win':'fail')
+    }
+  }
+
+  note(s:string){
+    clearTimeout(this.nextToast)
+    toast.textContent=s
+    toast.classList.add('show')
+    this.nextToast=window.setTimeout(()=>toast.classList.remove('show'),2180)
+  }
+
+  paint(){
+    this.redraw=true
+    host.dataset.screen=this.screen
+    host.innerHTML=menu(this)
+    document.body.classList.toggle('touch',this.input.touch)
+    if(this.screen==='map')alignMarkers()
+    if(this.screen==='inventory')alignLibrary()
+  }
+  private show(to:Screen){
+    const from=this.screen
+    this.screen=to
+    this.changed=performance.now()
+    this.input.reset()
+    pad.hidden=true
+    if(to!=='game'){
+      this.input.unlock()
+      if(from==='game'||from==='photo')this.scene.stopInput()
+    }
+    if(to==='game'||to==='home'||to==='pause')this.stack=[]
+    if(to==='home'){
+      this.cover=true
+      this.runtime.select(this.runtime.get('bay'))
+    }else if(to==='game'){
+      this.cover=false
+      this.scene.started=true
+      this.runtime.select(this.scene)
+      const {player,hand}=this.scene
+      player.view(1)
+      hand.target()
+      this.hud.refresh()
+      this.canvas.focus({preventScroll:true})
+      this.input.capture()
+    }else if(to==='photo'){
+      this.folded=false
+      this.runtime.rig.startPhoto()
+    }else if(to==='tests'){
+      this.chapter=trials.some(t=>t.map===this.scene.id)?this.scene.id:'bay'
+    }else if(to==='inventory'){
+      this.search=''
+    }
+    this.paint()
+  }
+  open(to:Screen){
+    if(to===this.screen)return
+    if(to!=='game'&&to!=='home'&&to!=='pause')this.stack.push(this.screen)
+    this.show(to)
+  }
+  back(){
+    if(this.screen==='loading')return
+    const {hand}=this.scene
+    if(this.screen==='home')return
+    if(this.screen==='game'&&(hand.pin||hand.stamp)){
+      hand.cancel()
+      return
+    }
+    if(this.screen==='game'){this.open('pause');return}
+    if(this.screen==='result'){this.leave();return}
+    this.runtime.audio.ui('back')
+    const back=this.stack.pop()
+    this.show(back??(this.cover?'home':'game'))
+  }
+  private ask(title:string,detail:string,label:string,run:()=>void){
+    this.confirm={title,detail,label,run}
+    this.open('confirm')
+  }
+
+  private events(){
+    const engine=this.runtime
+    const start=()=>engine.audio.start()
+    addEventListener('keydown',start,{capture:true})
+    addEventListener('pointerdown',e=>{
+      start()
+      if(e.pointerType==='touch'){
+        this.input.touch=true
+        this.noHud=false
+      }else if(e.pointerType==='mouse')this.input.touch=false
+      document.body.classList.toggle('touch',this.input.touch)
+    },{capture:true})
+    addEventListener('resize',()=>{
+      engine.o.size()
+      this.redraw=true
+      if(this.screen==='map')alignMarkers()
+      if(this.screen==='inventory')alignLibrary()
+    })
+    document.addEventListener('fullscreenchange',()=>this.paint())
+    window.addEventListener('pointermove',e=>{
+      if(!this.cover)return
+      engine.pointer.x=e.clientX/innerWidth*2-1
+      engine.pointer.y=e.clientY/innerHeight*2-1
+    })
+    host.addEventListener('click',e=>{
+      const button=(e.target as Element).closest<HTMLButtonElement>('button[data-cmd]')
+      if(!button||button.disabled)return
+      this.command(button.dataset.cmd??'',button.dataset.value)
+    })
+    const focus=(event:Event)=>{
+      const target=(event.target as Element).closest<HTMLButtonElement>('.toy,.main-link,.site,.mark,.test,.place')
+      if(!target)return
+      if(this.screen==='inventory'&&target.classList.contains('toy')){
+        const id=target.dataset.value as Item
+        element('#picked').innerHTML=preview(id)
+      }
+      if(target.classList.contains('site')||target.classList.contains('mark')){
+        host.querySelectorAll<HTMLElement>('[data-cmd="jump"]').forEach(node=>{node.classList.toggle('hot',node.dataset.value===target.dataset.value)})
+      }
+      if(event.type==='pointerover')engine.audio.ui('tick')
+    }
+    host.addEventListener('pointerover',focus)
+    host.addEventListener('focusin',focus)
+    host.addEventListener('input',event=>{
+      const input=event.target as HTMLInputElement
+      if(input.type==='search'){
+        this.search=input.value
+        filterToys(this)
+        return
+      }
+      const code=input.dataset.input
+      if(!code)return
+      const value=input.type==='checkbox'?input.checked:Number(input.value)
+      const [group,param]=code.split('-')
+      if(group==='pref'){
+        Object.assign(engine.prefs,{[param]:value})
+        engine.apply(param==='adaptive')
+        keepPreferences(engine.prefs)
+      }else if(group==='world'){
+        Object.assign(this.scene.bay.settings,{[param]:value})
+        if(param==='night'){
+          this.scene.bay.settings.cycle=false
+          const cycle=host.querySelector<HTMLInputElement>('[data-input="world-cycle"]')
+          if(cycle)cycle.checked=false
+        }
+      }else if(group==='photo')Object.assign(engine.rig.photo,{[param]:value})
+      if(input.nextElementSibling&&typeof value==='number')input.nextElementSibling.textContent=String(Number((value*Number(input.dataset.factor)).toFixed(2)))+(input.dataset.suffix||'')
+      this.redraw=true
+    })
+    host.addEventListener('submit',e=>{
+      e.preventDefault()
+      const form=e.target as HTMLFormElement
+      const name=String(new FormData(form).get('label')??'').trim().slice(0,60)
+      if(form.id==='design-form')void this.saveBuild(name.slice(0,48))
+      else void this.save(name||this.scene.area,false)
+    })
+    designFile.addEventListener('change',()=>{
+      const f=designFile.files?.[0]
+      designFile.value=''
+      if(!f)return
+      const scene=this.scene
+      void this.workshop.read(f).then(design=>{
+        if(this.screen!=='workshop'||scene!==this.scene)return
+        scene.hand.placing(scene.hand.lastItem,undefined,design)
+        this.show('game')
+        this.note('Place '+design.name+' · Save it in Workshop to keep a local copy')
+      }).catch(e=>this.note(e.message))
+    })
+    file.addEventListener('change',()=>{
+      const f=file.files?.[0]
+      file.value=''
+      if(f)void this.import(f)
+    })
+  }
+
+  private async travel(id:MapId,save?:FieldSave){
+    if(!Object.hasOwn(maps,id)||this.screen==='loading')return
+    const existing=this.runtime.worlds.has(id)
+    if(!existing||save){
+      this.message=save?'Restoring your scene…':'Opening '+maps[id]+'…'
+      this.show('loading')
+      await tick()
+    }
+    try{
+      this.scene=this.runtime.get(id)
+      this.choice=id
+      if(save)this.paired=!!save.data.guest
+      this.scene.timeline.split(this.paired)
+      if(save){this.scene.reset(save.data);this.runtime.clear()}
+      this.runtime.audio.ui('enter')
+      this.show('game')
+    }catch(error){
+      console.error(error)
+      this.show('home')
+      this.note('The map could not open.')
+    }
+  }
+
+  private async trial(index:number){
+    const trial=trials[index]
+    if(!trial)return
+    if(!this.runtime.worlds.has(trial.map)){
+      this.message='Opening '+maps[trial.map]+'…'
+      this.show('loading')
+      await tick()
+    }
+    try{
+      const next=this.runtime.get(trial.map)
+      this.placeBeforeTest??=this.choice
+      if(this.scene!==next&&this.scene.trials.current){
+        this.scene.trials.leave()
+        this.scene.motion.clear()
+      }
+      this.scene=next
+      this.scene.trials.start(index)
+      this.scene.tick()
+      this.scene.motion.clear()
+      this.runtime.clear()
+      this.show('game')
+      this.runtime.audio.ui('enter')
+    }catch(error){
+      console.error(error)
+      this.leave()
+      this.note('The field test could not open.')
+    }
+  }
+  private leave(){
+    this.scene.trials.leave()
+    this.scene.motion.clear()
+    this.runtime.clear()
+    this.scene=this.runtime.get(this.placeBeforeTest??this.choice)
+    this.choice=this.scene.id
+    this.placeBeforeTest=undefined
+    this.show('game')
+    this.note('Back in your sandbox')
+  }
+
+  private refreshDesigns(){
+    const list=host.querySelector('#designs')
+    if(list)list.innerHTML=designList(this)
+  }
+  private async saveBuild(name:string){
+    const current=this.workshop.draft
+    if(!current||this.screen!=='workshop')return
+    const button=host.querySelector<HTMLButtonElement>('#design-form button')
+    if(!button||button.disabled)return
+    button.disabled=true
+    try{
+      const design={...current.design,name:name||current.design.name}
+      await this.workshop.save(design,current.image)
+      this.refreshDesigns()
+      this.runtime.audio.ui('save')
+      this.note('Saved “'+design.name+'”')
+    }catch(error){
+      console.error(error)
+      this.note('Could not save this design. Use Download to keep a file.')
+    }finally{button.disabled=false}
+  }
+  private async refreshSaves(){
+    try{
+      this.saves=await this.archive.list()
+      this.saveError=false
+    }catch{
+      this.saves=[]
+      this.saveError=true
+    }
+    if(this.screen==='saves')this.paint()
+  }
+  private async save(name:string,quick:boolean){
+    const scene=this.scene
+    if(scene.trials.current||this.cover||scene.timeline.active)return
+    try{
+      const data=scene.timeline.save(scene.id)
+      const photo=this.runtime.thumbnail(scene)
+      await this.archive.put(quick?'quick':'scene-'+data.time,name,photo,data)
+      this.runtime.audio.ui('save')
+      this.note(quick?'Quick save complete':'Saved “'+name+'”')
+      if(!quick)await this.refreshSaves()
+    }catch(error){
+      console.error(error)
+      this.note('Could not save here. Export a .bay file instead.')
+    }
+  }
+  private load(save:FieldSave){
+    const running=this.runtime.worlds.get(save.map)?.started
+    const start=()=>{void this.travel(save.map,save)}
+    if(running)this.ask('Load this scene?','This replaces the current sandbox in '+maps[save.map]+'. Saved files stay intact.','Load scene',start)
+    else start()
+  }
+  private async slot(id:string,downloadOnly=false){
+    try{
+      const entry=await this.archive.get(id)
+      if(!entry)return this.note(id==='quick'?'No quick save yet':'This scene could not be opened.')
+      if(downloadOnly)exportSave(entry.save)
+      else this.load(entry.save)
+    }catch{this.note('This scene could not be opened.')}
+  }
+  private async import(f:File){
+    try{
+      if(f.size>28*1024*1024)throw new Error()
+      const data:unknown=JSON.parse(await f.text())
+      if(!validSave(data))throw new Error()
+      this.load(data)
+    }catch{this.note('Choose a valid Fortune’s Mod .bay file under 28 MB.')}
+  }
+  private snap(){
+    const engine=this.runtime,o=engine.o
+    const photo=this.screen==='photo'
+    const old=o.scale
+    try{
+      if(photo){
+        o.scale=1
+        o.size()
+      }
+      engine.draw(this.scene,photo?'photo':'pause',0)
+      this.canvas.toBlob(blob=>{
+        if(blob){
+          download(blob,`Fortunes Mod - ${this.scene.name} - ${Date.now()}.png`)
+          this.note('Photo saved')
+        }else this.note('Could not capture photo')
+      },'image/png')
+      engine.audio.ui('save')
+    }finally{
+      if(o.scale!==old){o.scale=old;o.size()}
+    }
+  }
+
+  command(cmd:string,value=''){
+    const {scene,runtime:r}=this
+    const {hand:h,player:p,trials:t,timeline:history}=scene
+    const testing=!!t.current
+    if(!cmd||this.screen==='loading')return
+    if(this.screen!=='game'&&cmd!=='back')r.audio.ui('select')
+    if(testing&&['map','places','world','jump','inventory','workshop','saves','quicksave','quickload','again','flight','stunt','join','solo','couch','undo','copy','reset'].includes(cmd)){
+      this.note('Available in sandbox mode')
+      return
+    }
+    if(p.tumbling&&['copy','repair','tool','workshop'].includes(cmd)){
+      this.note(this.input.touch?'Get up first':this.paired?'Press N to get up':'Press K to get up')
+      return
+    }
+    switch(cmd){
+      case 'back':this.back();break
+      case 'accept':this.confirm.run();break
+      case 'start':
+        if(this.cover)void this.travel(this.choice)
+        else this.show('game')
+        break
+      case 'home':this.show('home');break
+      case 'pause':this.open('pause');break
+      case 'join':case 'solo':
+        this.paired=cmd==='join'
+        if(this.cover)void this.travel(this.choice)
+        else{
+          history.split(this.paired)
+          this.show('game')
+        }
+        break
+      case 'regroup':
+        if(history.guest){
+          history.edit()
+          history.guest.regroup()
+          this.show('game')
+        }
+        break
+      case 'guide':case 'couch':case 'credits':case 'places':case 'tests':case 'map':case 'photo':case 'options':case 'inventory':this.open(cmd);break
+      case 'chapter':
+        if(trials.some(t=>t.map===value)){
+          this.chapter=value as MapId
+          this.paint()
+        }
+        break
+      case 'trial':void this.trial(Number(value));break
+      case 'leave':this.leave();break
+      case 'retry':if(t.current)void this.trial(trials.indexOf(t.current));break
+      case 'world':void this.travel(value as MapId);break
+      case 'jump':
+        scene.move(Number(value))
+        r.rig.clear()
+        this.show('game')
+        break
+      case 'reset':
+        this.ask('Reset '+scene.name+'?','Remove your changes to this map and restore all original objects.','Reset map',()=>{
+          scene.reset()
+          r.clear()
+          this.show('game')
+        })
+        break
+      case 'resume':this.show('game');break
+      case 'workshop':
+        this.workshop.select(scene)
+        this.open('workshop')
+        void this.workshop.load().then(()=>this.refreshDesigns())
+        break
+      case 'open-design':designFile.click();break
+      case 'download-draft':{
+        const design=this.workshop.draft?.design
+        const title=host.querySelector<HTMLInputElement>('#design-form input')?.value.trim()
+        if(design)this.workshop.export({...design,name:title||design.name})
+        break
+      }
+      case 'place-design':case 'export-design':case 'delete-design':{
+        const plan=this.workshop.patterns.find(d=>d.id===value)
+        if(!plan)break
+        if(cmd==='place-design'){
+          h.placing(h.lastItem,undefined,plan.design)
+          this.show('game')
+        }else if(cmd==='export-design')this.workshop.export(plan.design)
+        else this.ask('Delete design?','Remove “'+plan.design.name+'” from this browser. Machines in the world stay where they are.','Delete',()=>{
+          this.back()
+          void this.workshop.remove(value).then(()=>this.refreshDesigns()).catch(()=>this.note('Could not delete the design.'))
+        })
+        break
+      }
+      case 'category':
+        this.category=value
+        this.search=''
+        element<HTMLInputElement>('input[type=search]',host).value=''
+        filterToys(this)
+        break
+      case 'color':
+        this.paintIndex=Number(value)
+        element('.colors',host).outerHTML=paintBox(this)
+        break
+      case 'spawn':
+        if(!catalog.includes(value as Item))break
+        h.lastTint=this.paintIndex<0?undefined:swatches[this.paintIndex]
+        h.placing(value as Item,h.lastTint)
+        this.show('game')
+        break
+      case 'again':h.repeat();break
+      case 'emitter':
+        if(!emitters[Number(value)])break
+        h.flavor=Number(value)
+        h.select(8)
+        this.show('game')
+        break
+      case 'tool':
+        if(p.fleet.driver)break
+        if(testing&&t.current?.id!=='ballast'&&Number(value)===6){this.note('Recycle is disabled during field tests');break}
+        h.select(Number(value))
+        if(this.screen!=='game')this.show('game')
+        break
+      case 'copy':h.copy();break
+      case 'stunt':
+        h.cancel()
+        history.edit()
+        if(p.tumbling)p.recover()
+        else if(!p.dive(r.prefs.avatar,swatches[r.prefs.outfit]))this.note('Clear some space before diving')
+        h.target()
+        r.rig.clear()
+        break
+      case 'flight':
+        h.cancel()
+        p.toggleFlight()
+        this.note(p.flying?'Free flight':'Back on foot')
+        break
+      case 'horn':
+        if(p.fleet.current)r.audio.horn(p.fleet.current.p.spec.item)
+        break
+      case 'cockpit':
+        if(p.fleet.current)p.cockpit=!p.cockpit
+        else if(!p.tumbling){
+          r.prefs.thirdPerson=!r.prefs.thirdPerson
+          keepPreferences(r.prefs)
+          r.rig.clear()
+        }
+        break
+      case 'repair':
+        if(!testing||t.current?.id==='repair')h.repair()
+        else this.note('Available in sandbox mode')
+        break
+      case 'slow':r.slow=!r.slow;break
+      case 'flashlight':r.flashlight=!r.flashlight;break
+      case 'hud':this.noHud=!this.noHud;break
+      case 'undo':
+        if(history.undo()){
+          scene.motion.clear()
+          r.clear()
+          this.note('Undone')
+        }else this.note('Nothing to undo')
+        break
+      case 'quicksave':void this.save('Quick save',true);break
+      case 'quickload':void this.slot('quick');break
+      case 'saves':
+        this.open('saves')
+        void this.refreshSaves()
+        break
+      case 'load':void this.slot(value);break
+      case 'delete':
+        this.ask('Delete this save?','This removes the local copy of “'+(this.saves.find(e=>e.id===value)?.name??'')+'”.','Delete',()=>{
+          this.back()
+          void this.archive.delete(value).then(()=>this.refreshSaves()).catch(()=>this.note('Could not delete the save.'))
+        })
+        break
+      case 'export-slot':void this.slot(value,true);break
+      case 'export':exportSave(history.save(scene.id));break
+      case 'import':file.click();break
+      case 'fold':this.folded=!this.folded;this.paint();break
+      case 'snap':this.snap();break
+      case 'hour':
+        scene.bay.settings.cycle=false
+        scene.bay.settings.night=Number(value)
+        this.paint()
+        break
+      case 'avatar':
+        if(value==='auditor'||value==='foreman'){
+          r.prefs.avatar=value
+          keepPreferences(r.prefs)
+          const buttons=host.querySelectorAll<HTMLButtonElement>('[data-cmd=avatar]')
+          for(const b of buttons)b.classList.toggle('chosen',b.dataset.value===value)
+        }
+        break
+      case 'outfit':
+        r.prefs.outfit=Number(value)
+        keepPreferences(r.prefs)
+        element('.colors',host).outerHTML=paintBox(this,true)
+        break
+      case 'mute':case 'defaults':case 'quality':
+        if(cmd==='mute')r.prefs.muted=!r.prefs.muted
+        else if(cmd==='defaults')Object.assign(r.prefs,defaults)
+        else if(TIERS.includes(value as Tier))r.prefs.quality=value as Tier
+        r.apply(cmd!=='mute')
+        keepPreferences(r.prefs)
+        this.paint()
+        break
+      case 'fullscreen':
+        void (document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen())
+          .catch(()=>this.note('Fullscreen is unavailable in this browser'))
+        break
+    }
+  }
+}

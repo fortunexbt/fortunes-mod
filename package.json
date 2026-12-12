@@ -1,0 +1,37 @@
+{
+  "name": "fortunes-mod",
+  "private": true,
+  "version": "0.1.0-alpha.1",
+  "description": "Build a flying office, drive an estate car through a bus stop and rewind the evidence.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "npm run typecheck && node scripts/notices.mjs && vite build && node scripts/standalone.mjs",
+    "release": "npm run build && node scripts/release.mjs",
+    "notices": "node scripts/notices.mjs --write",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "tsx --test --test-concurrency=2 tests/*.test.ts",
+    "lint": "biome lint src tests scripts",
+    "smoke": "node scripts/smoke.mjs",
+    "stress": "tsx scripts/stress.ts",
+    "thumbnails": "node scripts/thumbnail.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "@fontsource-variable/manrope": "5.3.2",
+    "@fontsource/barlow-condensed": "5.3.1",
+    "@fontsource/ibm-plex-mono": "5.3.2",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "26.6.12",
+    "@types/three": "0.187.0",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.0",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vite": "8.4.2"
+  }
+}
